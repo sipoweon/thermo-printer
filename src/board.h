@@ -1,0 +1,28 @@
+// Board-Grundfunktionen: Display, Touch, IO-Expander (Strom, Licht, LED)
+#pragma once
+
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
+
+#include "config.h"
+
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_ST7789 _panel;
+  lgfx::Bus_SPI _bus;
+  lgfx::Touch_CST816S _touch;
+
+ public:
+  LGFX();
+};
+
+extern LGFX lcd;
+
+namespace board {
+bool begin();                      // I2C + AW9523, Versorgung halten
+void setBacklight(uint8_t level);  // 0..10
+void setLight(bool on);            // Zusatzlicht
+void setRgb(uint8_t r, uint8_t g, uint8_t b);
+bool shutterDown();                // AI-Taste gedrückt?
+bool readTouch(int& x, int& y);    // korrigierte Display-Koordinaten
+void powerOff();
+}  // namespace board

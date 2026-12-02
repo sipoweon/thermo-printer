@@ -1,0 +1,56 @@
+// BLE-Anbindung an den Thermodrucker + Druckwarteschlange.
+// Läuft als eigener FreeRTOS-Task auf Core 0, damit Kamera/UI flüssig bleiben.
+#pragma once
+
+#include <stdint.h>
+
+#include "imaging.h"
+#include "protocol.h"
+
+namespace printer {
+
+enum class State : uint8_t { Idle, Searching, Connecting, Ready, Printing };
+
+struct Status {
+  State state = State::Idle;
+  tp::Family family = tp::Family::Unknown;
+  char name[24] = "";
+  int queued = 0;       // wartende Aufträge
+  int progress = -1;    // 0..100 während des Drucks
+  int battery = -1;     // Akkustand in % (nur V5X meldet ihn)
+  char message[48] = "";
+  uint32_t messageAt = 0;
+};
+
+struct Job {
+  uint8_t* gray = nullptr;  // Graustufenbild (PSRAM), gehört danach dem Druckermodul
+  uint16_t w = 0, h = 0;
+  img::ProcParams proc;
+  uint8_t density = 3;      // 1..5
+  uint8_t feedRows = 80;    // leere Zeilen am Ende
+  bool preDithered = false; // gray enthält bereits 0/1
+};
+
+void begin();
+Status status();
+
+// Übergibt den Auftrag. false = Warteschlange voll (Auftrag bleibt beim Aufrufer).
+bool submit(Job* job);
+int queueFree();
+void reprintLast();
+
+// Druckerwahl
+struct Found {
+  char name[24];
+  char addr[18];
+  uint8_t addrType;
+  int rssi;
+  bool likely;  // sieht nach kompatiblem Drucker aus
+};
+void startScan();
+bool scanRunning();
+int scanResults(Found* out, int max);
+void choose(const Found& f);
+void forget();
+
+}  // namespace printer

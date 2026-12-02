@@ -1,0 +1,211 @@
+# ThermoCam – Sofortbildkamera mit Thermodrucker
+
+Firmware für das **Elecrow AI Camera Module** (ESP32-S3R8, 2-MP-Kamera, 1,83"-Touchdisplay),
+die einen günstigen **Bluetooth-Thermodrucker** aus der „Fun Print"-Familie (hier: C15 Toy
+Instant Printer) direkt ansteuert. Das Ziel: schnell fotografieren, sofort drucken.
+
+**Phase 1 (dieses Repo):** Der Drucker bleibt zusammengebaut. Das ESP32 verbindet sich per BLE
+wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten).
+
+```
+ ┌──────────────── Elecrow AI Camera ───────────────┐        BLE        ┌──────────────┐
+ │ GC2145 ─► Vorschau im Thermo-Look ─► Auslösen    │  ───────────────► │  C15 / Fun   │
+ │                 Core 1                 │         │   0xAE30-Dienst   │  Print-      │
+ │                                        ▼         │                   │  Drucker     │
+ │      Core 0: Warteschlange ─► Rastern 384 px ─► V5G/V5X-Protokoll    │  (384 Punkte)│
+ └──────────────────────────────────────────────────┘                   └──────────────┘
+```
+
+## Funktionen
+
+- **Vorschau zeigt, was gedruckt wird:** Live-Bild wird mit derselben Pipeline wie der Druck
+  gerastert und in Papier-/Tintenfarben angezeigt. Antippen der Vorschau schaltet eine
+  **1:1-Lupe** ein (jedes Display-Pixel = ein Druckpunkt).
+- **Schnelles Auslösen:** Das Foto ist das gerade angezeigte Kamerabild (keine Umschaltung
+  der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
+  arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
+  zweiten Kern, die Vorschau ruckelt dabei nicht.
+- **Druckformate:** Hoch 3:4 (384×512), Quadrat (384×384), Quer 4:3 (384×288),
+  Quer groß (Querformat gedreht über die volle Papierlänge, 384×512).
+- **Rasterverfahren:** Atkinson (Standard, kontrastreich), Floyd-Steinberg, Bayer, Schwelle.
+- **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
+  (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
+- **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
+  verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
+- **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
+
+## Bedienung
+
+| Aktion | Wirkung |
+|---|---|
+| **AI-Taste** (GPIO0) oder runder Knopf unten | Foto aufnehmen und drucken |
+| Vorschau antippen | 1:1-Lupe an/aus |
+| Wischen links/rechts über die Vorschau | Rasterverfahren wechseln |
+| Wischen hoch/runter | Helligkeit +/− |
+| Statusleiste links antippen | Drucker suchen / wählen |
+| Statusleiste rechts antippen | Format wechseln |
+| „nochmal" (unten rechts) | letztes Foto erneut drucken |
+| ☰ (unten links) | Einstellungen |
+
+In der Statusleiste: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt;
+rechts Format, Warteschlange (⧗) und Akkustand des Druckers (nur V5X-Drucker melden ihn).
+
+## Bauen und Flashen
+
+[PlatformIO](https://platformio.org/) installieren (VS Code-Erweiterung oder `pip install platformio`), dann:
+
+```bash
+pio run -t upload
+```
+
+```bash
+pio device monitor
+```
+
+`platformio.ini` nutzt die **pioarduino**-Plattform (Arduino-ESP32 3.x – Elecrow selbst
+nutzt 3.2), 16 MB Flash, OPI-PSRAM. Abhängigkeiten: LovyanGFX 1.2.36, NimBLE-Arduino 2.5.2.
+
+Falls das Board beim Flashen nicht erkannt wird: AI-Taste (= BOOT/GPIO0) gedrückt halten,
+kurz Reset drücken, loslassen.
+
+**Arduino IDE** geht auch: Board „ESP32S3 Dev Module", Flash 16 MB QIO, PSRAM „OPI PSRAM",
+Partition „16M Flash (3MB APP/9.9MB FATFS)" oder größer; Bibliotheken LovyanGFX und
+NimBLE-Arduino installieren; Inhalt von `src/` in einen Sketch-Ordner kopieren
+(`main.cpp` → `ThermoCam.ino`).
+
+### Tests am PC
+
+Protokoll und Bildverarbeitung sind plattformunabhängig und werden am PC getestet –
+die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft:
+
+```bash
+./test/host/run.sh
+```
+
+## Erste Inbetriebnahme
+
+1. Drucker einschalten (Fun-Print-App auf dem Handy schließen – der Drucker nimmt nur
+   eine Verbindung an).
+2. ThermoCam starten. Sie sucht automatisch nach Druckern, die den Dienst `0xAE30/0xAF30`
+   anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
+   Wird nichts gefunden: Statusleiste links antippen → Liste aller BLE-Geräte → Drucker
+   antippen (Einträge mit ✓ sehen kompatibel aus).
+3. **Menü → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
+   Druckdichte und Gamma einstellen.
+4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
+   `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
+
+**Bitte melde mir den BLE-Namen deines C15 und das erkannte Protokoll** – dann trage ich
+ihn fest ein.
+
+## Recherche: Wie funktionieren die „Fun Print"-Drucker?
+
+Diese Drucker (oft als „Cat Printer" verkauft: GB01, MX05/06/10, MXW01, viele
+Kinder-Sofortbildkameras) sprechen kein ESC/POS, sondern ein eigenes BLE-Protokoll. Die
+Fun-Print-App (Android-Paket `com.fun.mxw`) bedient laut TiMini-Print zwei Familien:
+
+**Gemeinsam:** BLE-Dienst `0xAE30` (manchmal `0xAF30`), Schreiben auf `0xAE01`,
+Antworten/Notifications auf `0xAE02`. Rahmen:
+`Präfix(2) | Befehl | 00 | Länge(LE, 2) | Nutzdaten | CRC-8 | FF`.
+CRC-8: Polynom 0x07, Startwert 0, nur über die Nutzdaten. Bildzeilen haben 384 Punkte =
+48 Byte, **LSB zuerst**, 1 = schwarz.
+
+**V5G** (Präfix `51 78`, klassische Cat Printer):
+`A3` Status → `A4` Schwärzung (0x31–0x35) → `A6` „Lattice"-Start → `AF` Energie →
+`BE 00` Bildmodus → `BD` Vorschub → je Zeile ein `A2`-Paket → `BD` → `A1` →
+`A6` „Lattice"-Ende → `A3`. Flusskontrolle: Notification `AE 10` = Pause, `AE 00` = weiter.
+Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
+
+**V5X** (Präfix `22 21`, neuere Geräte wie MXW01, C17, viele Kinderkameras):
+- Verbindung: `B1` (Firmware-Info; letzte Ziffer = Druckkopftyp).
+- Der Drucker kann eine **Signatur-Challenge `B3`** (10 Byte) schicken – Antwort ist ein
+  HMAC-SHA256 mit einem zeitabhängigen Schlüssel (in `protocol.cpp` implementiert).
+- Druck: `A2` Dichte (0x58…0x62) → `A9` Start (Höhe, 0x30 = 48 Byte/Zeile, Modus; **ohne**
+  CRC/FF) → Drucker antwortet `A9 00` (OK) oder `A9 01` (beschäftigt, wiederholen) →
+  **gesamtes Raster am Stück über `0xAE03`** → `AD` Abschluss. Während des Drucks meldet
+  der Drucker `A1`-Status (Zustand, Akku, Temperatur, Fehler).
+- Wichtig: `A3` mit `22 21`-Präfix bewegt bei V5X das Papier – nicht zum Statusabfragen
+  benutzen.
+
+Die Firmware probiert beim Verbinden zuerst die harmlose V5X-Infoabfrage (`B1`) und dann die
+V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls im Menü
+„Protokoll" fest einstellen.
+
+### Quellen
+
+- [TiMini-Print](https://github.com/Dejniel/TiMini-Print) (Apache-2.0) – umfangreichste
+  Sammlung, inkl. Fun-Print-Modelle, V5G/V5X, Signatur, Flusskontrolle. Hauptquelle.
+- [rbaron/catprinter](https://github.com/rbaron/catprinter) (MIT) – Python, V5G-Befehle,
+  Rasterformat.
+- [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) – Web/Python-Variante.
+- [WerWolv: Thermal Printer BLE Protocol reverse engineering](https://werwolv.net/blog/cat_printer)
+- [joepie91/cat-printer-protocol](https://codeberg.org/joepie91/cat-printer-protocol) –
+  Protokolldoku, nennt iBleem und Fun Print als typische Apps.
+- [Elecrow AI Camera – GitHub](https://github.com/Elecrow-RD/AI_Camera_Development_Board_Vision_Sensor_Board_Powered_By_ESP32)
+  und [Wiki](https://www.elecrow.com/wiki/AI-Camera-Development-Board-Vision-Sensor-Board-Powered-By-ESP32.html)
+  – Pinbelegung, Display/Touch-Konfiguration, IO-Expander, 3D-Modell (STEP).
+
+Es wurde kein Code kopiert; die Protokolldetails sind nachimplementiert und per Test
+gegen die Referenzwerte geprüft.
+
+## Hardware-Details (Elecrow AI Camera)
+
+| Funktion | Anschluss |
+|---|---|
+| Display ST7789 240×284 | SPI: SCK 14, MOSI 13, DC 9, CS 10 |
+| Touch CST816S (0x15) | I2C: SDA 16, SCL 15, INT 11 |
+| IO-Expander AW9523 (0x5A) | gleicher I2C-Bus |
+| ↳ Versorgung halten | AW P1_0 (Pin 8) – **muss beim Start an**, sonst geht das Gerät im Akkubetrieb aus |
+| ↳ Zusatzlicht | AW P1_1 (Pin 9) |
+| ↳ Display-Beleuchtung | AW P1_3 (Pin 11, PWM) |
+| ↳ RGB-LED | AW P0_4/5/6 (G/R/B, PWM) |
+| ↳ Lautsprecher stumm | AW P1_4 (Pin 12) |
+| Kamera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
+| AI-Taste | GPIO0 (low-aktiv) |
+| Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
+| Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (ungenutzt) |
+
+Alle Werte stehen in `src/config.h`.
+
+## Fehlersuche
+
+- **Touch trifft daneben:** In `config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
+  Werte stammen aus Elecrows Firmware).
+- **Bild seitenverkehrt / kopfüber:** Menü → Spiegeln / Kopfüber.
+- **Drucke zu dunkel/matschig:** Gamma erhöhen (1.3–1.6) oder Druckdichte senken.
+  Zu blass: Druckdichte erhöhen.
+- **Drucker wird nicht gefunden:** Fun-Print-App beenden, Drucker aus/an, dann
+  „Drucker suchen". Im seriellen Monitor erscheinen Verbindungsversuche.
+- **Druck bricht ab / Streifen:** Die Senderate steht in `printer.cpp`
+  (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
+- **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
+
+## Projektstruktur
+
+```
+src/
+  main.cpp        Start, Aufgabenverteilung
+  config.h        Pins und Konstanten
+  board.*         Display (LovyanGFX), Touch, IO-Expander AW9523
+  camera.*        GC2145, Ausschnitt/Format, Aufnahme in Druckauflösung
+  imaging.*       Tonwert, Schärfen, Rastern (plattformunabhängig)
+  protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
+  printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
+  settings.*      Einstellungen im Flash (NVS)
+  ui.*            Vorschau, Menü, Druckerwahl
+test/host/        PC-Tests und Raster-Demo
+```
+
+## Phase 2: eigenes Gehäuse – Notizen
+
+- **Empfehlung:** Die Drucker-Platine (Akku-Laden, BLE, Motortreiber, Kopfansteuerung)
+  komplett übernehmen und nur Mechanik (Druckkopf, Walze, Motor, Papierfach) neu anordnen.
+  Die Firmware hier funktioniert dann unverändert, ESP32 und Drucker sprechen weiter BLE.
+- Den Druckkopf direkt vom ESP32 anzusteuern ist möglich (Kopf meist 384 Punkte, SPI-artige
+  Daten + Latch + Strobe-Gruppen, dazu Schrittmotortreiber), braucht aber eigene
+  Leistungselektronik (7,4–8,4 V Kopfspannung, Strobe-Timing nach Temperatur) und ist
+  deutlich aufwendiger.
+- Elecrow stellt ein **STEP-Modell** des Kameramoduls bereit
+  (`3D file/000_ai_camera_module_esp32-all_asm-20260116.stp` im Elecrow-Repo) – praktisch
+  für die Gehäusekonstruktion.
+- Abmessungen Kameramodul: 56,05 × 44,5 × 18,6 mm.

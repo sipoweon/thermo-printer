@@ -1,0 +1,76 @@
+// Hardware-Konfiguration: Elecrow AI Camera Module (ESP32-S3R8, V1.x)
+// Pinbelegung aus Elecrows Firmware (AICamera_V1.h, LovyanGFX_Driver.h,
+// elecrow_aw9523.cpp) übernommen.
+#pragma once
+
+#include <stdint.h>
+
+namespace cfg {
+
+// ------------------------------------------------------------ Display ----
+// 1.83" ST7789, 240 x 284, SPI (nur MOSI), Hintergrundbeleuchtung über AW9523
+constexpr int LCD_W = 240;
+constexpr int LCD_H = 284;
+constexpr int PIN_LCD_SCK = 14;
+constexpr int PIN_LCD_MOSI = 13;
+constexpr int PIN_LCD_DC = 9;
+constexpr int PIN_LCD_CS = 10;
+
+// Touch CST816S (I2C 0x15) – teilt sich den I2C-Bus mit dem AW9523
+constexpr int I2C_PORT = 0;
+constexpr int PIN_I2C_SDA = 16;
+constexpr int PIN_I2C_SCL = 15;
+constexpr int PIN_TP_INT = 11;
+// Elecrows Firmware korrigiert die Touch-Koordinaten nachträglich so:
+//   x = 240 - touchX ; y = touchY + 10
+// Falls Tippen am falschen Ort landet, hier anpassen.
+constexpr bool TOUCH_FLIP_X = true;
+constexpr int TOUCH_OFFSET_Y = 10;
+
+// ------------------------------------------------------------- Kamera ----
+// GC2145 (2 MP), DVP 8 Bit, RGB565
+constexpr int CAM_PIN_XCLK = 39;
+constexpr int CAM_PIN_SCL = 40;
+constexpr int CAM_PIN_SDA = 41;
+constexpr int CAM_PIN_D0 = 20;
+constexpr int CAM_PIN_D1 = 18;
+constexpr int CAM_PIN_D2 = 17;
+constexpr int CAM_PIN_D3 = 19;
+constexpr int CAM_PIN_D4 = 21;
+constexpr int CAM_PIN_D5 = 47;
+constexpr int CAM_PIN_D6 = 38;
+constexpr int CAM_PIN_D7 = 46;
+constexpr int CAM_PIN_VSYNC = 42;
+constexpr int CAM_PIN_HREF = 45;
+constexpr int CAM_PIN_PCLK = 48;
+// Elecrow nutzt 10 MHz. 20 MHz bringt mehr Bilder/s, falls stabil.
+constexpr int CAM_XCLK_HZ = 10000000;
+constexpr int CAM_W = 640;  // FRAMESIZE_VGA
+constexpr int CAM_H = 480;
+
+// ----------------------------------------------------------- Taster ----
+// "AI-Taste" = GPIO0 (low-aktiv). Dient als Auslöser.
+constexpr int PIN_SHUTTER = 0;
+
+// ------------------------------------------------- IO-Expander AW9523 ----
+constexpr uint8_t AW9523_ADDR = 0x5A;
+constexpr int AW_LED_G = 4;       // RGB-LED (LED-Modus, PWM)
+constexpr int AW_LED_R = 5;
+constexpr int AW_LED_B = 6;
+constexpr int AW_POWER = 8;       // Selbsthaltung der Versorgung (Akku-Betrieb!)
+constexpr int AW_LIGHT = 9;       // Zusatzlicht ("Auxiliary Light")
+constexpr int AW_BACKLIGHT = 11;  // LCD-Hintergrundbeleuchtung (LED-Modus, PWM)
+constexpr int AW_MUTE = 12;       // Lautsprecher-Verstärker stumm
+
+// ------------------------------------------------------------ Drucker ----
+constexpr int PRINT_WIDTH = 384;  // Punkte pro Zeile (58-mm-Papier, 203 dpi)
+constexpr int JOB_QUEUE_LEN = 4;  // so viele Fotos können auf den Druck warten
+
+// ------------------------------------------------------------ UI-Layout ----
+constexpr int STATUS_H = 20;
+constexpr int BAR_H = 44;
+constexpr int PREVIEW_Y = STATUS_H;
+constexpr int PREVIEW_H = LCD_H - STATUS_H - BAR_H;  // 220
+constexpr int PREVIEW_W = LCD_W;
+
+}  // namespace cfg

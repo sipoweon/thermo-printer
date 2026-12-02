@@ -1,0 +1,24 @@
+// Kamera (GC2145) über esp32-camera
+#pragma once
+
+#include <esp_camera.h>
+
+#include "imaging.h"
+#include "settings.h"
+
+namespace cam {
+
+bool begin();
+camera_fb_t* grab();  // neuestes Bild (RGB565, Big-Endian)
+void release(camera_fb_t* fb);
+
+// Sensor-Ausschnitt für ein Druckformat
+img::Rect cropFor(Format f, int fw, int fh);
+
+// Größe des fertigen Druckbilds (Breite immer PRINT_WIDTH)
+void printSize(Format f, int& w, int& h);
+
+// Liefert das Druckbild als Graustufen (malloc in PSRAM, Aufrufer gibt frei).
+uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h);
+
+}  // namespace cam
