@@ -4,11 +4,11 @@
 // Core 0: BLE-Druckertask (Verbindung, Rastern in Druckauflösung, Senden)
 #include <Arduino.h>
 
-#include "board.h"
-#include "camera.h"
-#include "printer.h"
-#include "settings.h"
-#include "ui.h"
+#include "src/board.h"
+#include "src/camera.h"
+#include "src/printer.h"
+#include "src/settings.h"
+#include "src/ui.h"
 
 void setup() {
   Serial.begin(115200);

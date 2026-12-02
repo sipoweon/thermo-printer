@@ -52,7 +52,40 @@ rechts Format, Warteschlange (⧗) und Akkustand des Druckers (nur V5X-Drucker m
 
 ## Bauen und Flashen
 
-[PlatformIO](https://platformio.org/) installieren (VS Code-Erweiterung oder `pip install platformio`), dann:
+Der Ordner `ThermoCam/` ist ein normaler Arduino-Sketch (`ThermoCam.ino` + `src/`). Er lässt
+sich mit der **Arduino IDE** (empfohlen) oder mit **PlatformIO** bauen.
+
+### Arduino IDE (empfohlen)
+
+1. [Arduino IDE 2](https://www.arduino.cc/en/software) installieren.
+2. **Boardverwalter** (linke Leiste, Board-Symbol): nach `esp32` suchen und
+   **„esp32 by Espressif Systems"** in Version **3.3.x** installieren.
+3. **Bibliotheksverwalter** (Bücher-Symbol): **LovyanGFX** (von lovyan03) und
+   **NimBLE-Arduino** (von h2zero, Version 2.x) installieren.
+4. **Datei → Öffnen…** → `ThermoCam/ThermoCam.ino`.
+5. Unter **Werkzeuge** einstellen:
+
+   | Einstellung | Wert |
+   |---|---|
+   | Board | ESP32S3 Dev Module |
+   | USB CDC On Boot | Disabled |
+   | CPU Frequency | 240 MHz |
+   | Flash Mode | QIO 80 MHz |
+   | Flash Size | 16 MB (128 Mb) |
+   | Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
+   | PSRAM | OPI PSRAM |
+   | Upload Speed | 921600 |
+   | Port | der Port des Boards (z. B. `/dev/cu.usbserial-…` / `COM5`) |
+
+   Die Firmware ist ca. 2,3 MB groß, das Standard-Partitionsschema (1,2 MB) reicht **nicht**.
+6. **Hochladen** (Pfeil-Symbol). Danach **Werkzeuge → Serieller Monitor**, 115200 Baud.
+
+### PlatformIO
+
+`platformio.ini` nutzt die **pioarduino**-Plattform (Arduino-ESP32 3.x – Elecrow selbst
+nutzt 3.2), 16 MB Flash, OPI-PSRAM. Abhängigkeiten: LovyanGFX 1.2.36, NimBLE-Arduino 2.5.2.
+pioarduino braucht ein Python **mit `lzma`-Modul**; das von der VS-Code-Erweiterung
+mitgebrachte Python hat das auf manchen Macs nicht.
 
 ```bash
 pio run -t upload
@@ -62,16 +95,9 @@ pio run -t upload
 pio device monitor
 ```
 
-`platformio.ini` nutzt die **pioarduino**-Plattform (Arduino-ESP32 3.x – Elecrow selbst
-nutzt 3.2), 16 MB Flash, OPI-PSRAM. Abhängigkeiten: LovyanGFX 1.2.36, NimBLE-Arduino 2.5.2.
+### Falls das Board beim Flashen nicht erkannt wird
 
-Falls das Board beim Flashen nicht erkannt wird: AI-Taste (= BOOT/GPIO0) gedrückt halten,
-kurz Reset drücken, loslassen.
-
-**Arduino IDE** geht auch: Board „ESP32S3 Dev Module", Flash 16 MB QIO, PSRAM „OPI PSRAM",
-Partition „16M Flash (3MB APP/9.9MB FATFS)" oder größer; Bibliotheken LovyanGFX und
-NimBLE-Arduino installieren; Inhalt von `src/` in einen Sketch-Ordner kopieren
-(`main.cpp` → `ThermoCam.ino`).
+AI-Taste (= BOOT/GPIO0) gedrückt halten, kurz Reset drücken, loslassen, erneut hochladen.
 
 ### Tests am PC
 
@@ -165,34 +191,35 @@ gegen die Referenzwerte geprüft.
 | Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
 | Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (ungenutzt) |
 
-Alle Werte stehen in `src/config.h`.
+Alle Werte stehen in `ThermoCam/src/config.h`.
 
 ## Fehlersuche
 
-- **Touch trifft daneben:** In `config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
+- **Touch trifft daneben:** In `ThermoCam/src/config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
   Werte stammen aus Elecrows Firmware).
 - **Bild seitenverkehrt / kopfüber:** Menü → Spiegeln / Kopfüber.
 - **Drucke zu dunkel/matschig:** Gamma erhöhen (1.3–1.6) oder Druckdichte senken.
   Zu blass: Druckdichte erhöhen.
 - **Drucker wird nicht gefunden:** Fun-Print-App beenden, Drucker aus/an, dann
   „Drucker suchen". Im seriellen Monitor erscheinen Verbindungsversuche.
-- **Druck bricht ab / Streifen:** Die Senderate steht in `printer.cpp`
+- **Druck bricht ab / Streifen:** Die Senderate steht in `ThermoCam/src/printer.cpp`
   (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
 - **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
 
 ## Projektstruktur
 
 ```
-src/
-  main.cpp        Start, Aufgabenverteilung
-  config.h        Pins und Konstanten
-  board.*         Display (LovyanGFX), Touch, IO-Expander AW9523
-  camera.*        GC2145, Ausschnitt/Format, Aufnahme in Druckauflösung
-  imaging.*       Tonwert, Schärfen, Rastern (plattformunabhängig)
-  protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
-  printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
-  settings.*      Einstellungen im Flash (NVS)
-  ui.*            Vorschau, Menü, Druckerwahl
+ThermoCam/
+  ThermoCam.ino   Start, Aufgabenverteilung (setup/loop)
+  src/
+    config.h        Pins und Konstanten
+    board.*         Display (LovyanGFX), Touch, IO-Expander AW9523
+    camera.*        GC2145, Ausschnitt/Format, Aufnahme in Druckauflösung
+    imaging.*       Tonwert, Schärfen, Rastern (plattformunabhängig)
+    protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
+    printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
+    settings.*      Einstellungen im Flash (NVS)
+    ui.*            Vorschau, Menü, Druckerwahl
 test/host/        PC-Tests und Raster-Demo
 ```
 

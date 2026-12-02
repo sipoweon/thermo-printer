@@ -1,5 +1,5 @@
 // Wendet die Druck-Pipeline auf ein PGM-Bild an (zum Ausprobieren am PC).
-//   g++ -std=c++17 -O2 dither_demo.cpp ../../src/imaging.cpp -o dither_demo
+//   g++ -std=c++17 -O2 dither_demo.cpp ../../ThermoCam/src/imaging.cpp -o dither_demo
 //   ./dither_demo eingabe.pgm ausgabe_prefix
 // Erzeugt <prefix>_<raster>.pgm in Druckbreite (384 px).
 #include <stdio.h>
@@ -8,7 +8,7 @@
 
 #include <vector>
 
-#include "../../src/imaging.h"
+#include "../../ThermoCam/src/imaging.h"
 
 static bool readPgm(const char* path, std::vector<uint8_t>& px, int& w, int& h) {
   FILE* f = fopen(path, "rb");

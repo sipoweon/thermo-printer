@@ -11,8 +11,8 @@
 
 #include <string>
 
-#include "../../src/imaging.h"
-#include "../../src/protocol.h"
+#include "../../ThermoCam/src/imaging.h"
+#include "../../ThermoCam/src/protocol.h"
 
 static int g_fail = 0, g_ok = 0;
 
