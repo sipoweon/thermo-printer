@@ -32,12 +32,12 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 10;
+  uint8_t version = 11;
   Format format = Format::Screen;
   Look looks[kLooks] = {
-      {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
-      {"Knackig", img::Dither::Atkinson, 0, 3, 11, 2, true},
-      {"Retro", img::Dither::Bayer, 1, 0, 13, 0, true},
+      {"Preset 1", img::Dither::Atkinson, 0, 1, 12, 1, true},
+      {"Preset 2", img::Dither::Atkinson, 0, 3, 11, 2, true},
+      {"Preset 3", img::Dither::Bayer, 1, 0, 13, 0, true},
   };
   uint8_t preset = 0;      // aktiver Look
   uint8_t density = 3;     // 1..5
@@ -53,10 +53,10 @@ struct Settings {
   char printerName[24] = "";
   SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
   bool fastCam = true;           // bis v9: Kameratakt (ersetzt durch camMhz)
-  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in Blenden, -2..+2 (ab v9)
+  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in Blenden, -3..+3 (ab v9)
   Orient orient = Orient::QuerLinks;
   bool shutterSound = true;
-  uint8_t camMhz = 16;           // neu in v10: Kameratakt (8, 10, 16 oder 20 MHz)
+  uint8_t camMhz = 20;           // neu in v10: Kameratakt (8, 10, 16 oder 20 MHz)
 };
 
 // Wählbare Kameratakte: ganzzahlige Teiler von 80 MHz (kein Taktzittern)

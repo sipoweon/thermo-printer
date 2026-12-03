@@ -54,6 +54,15 @@ border-radius:8px;font:inherit;font-size:14px}
 #off{position:fixed;inset:0;background:rgba(10,10,12,.92);display:none;align-items:center;justify-content:center;
 text-align:center;padding:30px;font-size:17px}
 input[type=file]{display:none}
+#gal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding-top:12px}
+#gal:empty{display:none}
+#gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#2a2b30;display:block}
+#view{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;
+justify-content:center;padding:16px 14px calc(16px + env(safe-area-inset-bottom));gap:10px;z-index:5;overflow-y:auto}
+#view img{max-width:100%;max-height:calc(100vh - 290px);min-height:0;object-fit:contain;border-radius:6px;background:#2a2b30}
+#view .btns{width:100%;max-width:520px}
+#view a.btn{text-align:center;text-decoration:none}
+#vt{color:var(--dim);font-size:14px}
 </style></head><body>
 <header><h1>Thermo<b>Cam</b></h1></header>
 
@@ -69,6 +78,13 @@ input[type=file]{display:none}
 </div>
 
 <div id="set"></div>
+
+<h2>Fotos auf der SD-Karte</h2>
+<div class="card">
+  <div id="gal"></div>
+  <div class="hint" id="gmsg" style="padding-top:12px">Fotos der Kamera ansehen und aufs Handy speichern.</div>
+  <div class="btns" style="padding-top:0"><button class="btn wide" id="gload">Fotos anzeigen</button></div>
+</div>
 
 <h2>Bild vom Handy drucken</h2>
 <div class="card">
@@ -100,6 +116,15 @@ input[type=file]{display:none}
   <button class="btn" data-a="wifioff">WLAN beenden</button>
   <button class="btn warn" data-a="off" data-q="Kamera ausschalten?">Ausschalten</button>
 </div></div>
+
+<div id="view"><div id="vt"></div><img id="vimg" alt="">
+  <div class="btns">
+    <a class="btn main" id="vsave" download>Foto speichern</a>
+    <a class="btn" id="vprint" download>Druckbild speichern</a>
+    <button class="btn" id="vclose">Schließen</button>
+  </div>
+  <div class="hint" style="text-align:center">iPhone: Bild lange drücken → „Zu Fotos hinzufügen“.<br>„Speichern“ legt die Datei unter Downloads/Dateien ab.</div>
+</div>
 
 <div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Handy“.</span></div></div>
 
@@ -211,4 +236,32 @@ $('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.te
   b.textContent=m;$('#upmsg').textContent=m.startsWith('Gesendet')?'':m;
   setTimeout(()=>{b.textContent='Drucken';b.disabled=false},2500);poll()};
 $('#pick').onclick=()=>{setTimeout(()=>{if(!img)$('#upmsg').textContent='Öffnet sich keine Fotoauswahl? Dann läuft die Seite in einem Mini-Fenster – den QR-Code auf der Kamera mit der Kamera-App scannen oder 192.168.4.1 in Safari/Chrome eingeben.'},4000)};
+// ---- Fotos von der SD-Karte
+let photos=[],shown=0;const PAGE=18;let loadQ=[],loading=false;
+function nextThumb(){if(loading||!loadQ.length)return;loading=true;const im=loadQ.shift();
+  const done=()=>{loading=false;nextThumb()};im.onload=done;im.onerror=done;im.src=im.dataset.src}
+function more(){
+  const g=$('#gal');const end=Math.min(photos.length,shown+PAGE);
+  for(;shown<end;shown++){const v=photos[shown],n=Math.abs(v);
+    const im=document.createElement('img');im.alt='IMG_'+n;im.dataset.src='/photo?n='+n;
+    im.onclick=()=>openView(n,v<0);g.append(im);loadQ.push(im)}
+  nextThumb();
+  const b=$('#gload');if(shown<photos.length){b.textContent='Weitere Fotos ('+(photos.length-shown)+')';b.style.display=''}else b.style.display='none';
+}
+$('#gload').onclick=async()=>{const b=$('#gload');
+  if(shown&&shown<photos.length){more();return}
+  b.disabled=true;b.textContent='Lade Liste …';
+  try{const r=await api('/api/photos');
+    if(!r.ok){$('#gmsg').textContent='SD-Karte: '+(r.sd||'nicht bereit');b.textContent='Nochmal versuchen';b.disabled=false;return}
+    photos=r.n;shown=0;loadQ=[];$('#gal').innerHTML='';
+    $('#gmsg').textContent=photos.length?photos.length+' Fotos, neueste zuerst. Antippen zum Speichern.':'Noch keine Fotos auf der Karte.';
+    if(photos.length)more();else b.style.display='none'}
+  catch(e){$('#gmsg').textContent='Liste konnte nicht geladen werden.';b.textContent='Nochmal versuchen'}
+  b.disabled=false};
+function openView(n,hasPrint){const id=String(n).padStart(4,'0');
+  $('#vt').textContent='IMG_'+id+'.jpg';$('#vimg').src='/photo?n='+n;
+  $('#vsave').href='/photo?n='+n+'&dl=1';$('#vsave').setAttribute('download','IMG_'+id+'.jpg');
+  const p=$('#vprint');p.style.display=hasPrint?'':'none';p.href='/photo?n='+n+'&p=1&dl=1';p.setAttribute('download','IMG_'+id+'_druck.bmp');
+  $('#view').style.display='flex'}
+$('#vclose').onclick=()=>{$('#view').style.display='none';$('#vimg').removeAttribute('src')};
 </script></body></html>)HTML";

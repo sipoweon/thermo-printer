@@ -108,7 +108,7 @@ static uint32_t g_btnDownAt = 0;
 static bool g_btnArmed = true;        // nach dem Einschalten erst loslassen
 static bool g_shotFromButton = false;  // Druck/Speichern erst beim Loslassen
 static bool g_speakerOn = false;
-static constexpr int EV_MIN = -2, EV_MAX = 2;  // Belichtungskorrektur in ganzen Blenden
+static constexpr int EV_MIN = -3, EV_MAX = 3;  // Belichtungskorrektur in ganzen Blenden
 
 // Handy-Verbindung
 static uint32_t g_remoteViews0 = 0;  // Seitenaufrufe beim Öffnen des QR-Bildschirms
@@ -530,7 +530,7 @@ static void buildMenu() {
        [](int) { S().shutterSound = !S().shutterSound; }},
       {Kind::Value, "Licht", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
-      {Kind::Value, "Display", [] { return String(S().lcdLevel); },
+      {Kind::Value, "Display-Helligkeit", [] { return String(S().lcdLevel); },
        [](int d) {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
@@ -1028,7 +1028,7 @@ static void serviceWeb() {
 //      [☰]    ● MX06    [−][+]     − / + = Belichtungskorrektur
 //                         +1       (Wert nur, wenn nicht 0)
 //
-//      [‹]     ••• Natürlich     [›]
+//      [‹]     ••• Preset 1      [›]
 // Hochkant steht der Druckerstatus in der zweiten Zeile links.
 static constexpr int CB_R = 22;  // Radius der runden Knöpfe
 static constexpr int CB_L = 46, CB_TOP = 40;

@@ -191,8 +191,11 @@ void setSpeaker(bool on) {
 // Wecken über den ULP-Coprozessor statt direkt über GPIO0 (ext0): GPIO0 ist der
 // Boot-Pin. Weckt ihn das Drücken selbst, ist er beim Neustart noch LOW und der ESP32
 // bleibt im Flash-Modus hängen (Display bleibt dunkel, nur Reset hilft). Der ULP schaut
-// alle 20 ms nach der Taste und weckt erst nach dem Loslassen.
+// alle 20 ms nach der Taste und weckt erst nach dem Loslassen, wenn sie lange genug
+// gedrückt war (Schutz vor Einschalten aus Versehen, z. B. in der Tasche).
 static constexpr uint32_t ULP_VAR = 100;  // Zähler (Wort im RTC-Speicher, hinter dem Programm)
+static constexpr uint32_t ULP_PERIOD_US = 20000;
+static constexpr int ULP_MIN_SAMPLES = cfg::POWER_ON_HOLD_MS * 1000 / ULP_PERIOD_US;
 
 static bool armUlpWake() {
   const int io = rtc_io_number_get((gpio_num_t)cfg::PIN_SHUTTER);
@@ -208,8 +211,8 @@ static bool armUlpWake() {
       I_HALT(),
       M_LABEL(1),
       I_LD(R0, R3, 0),
-      M_BG(2, 1),                           // mindestens 2× gedrückt gesehen -> wecken
-      I_MOVI(R1, 0),                        // sonst Störung: Zähler zurück
+      M_BG(2, ULP_MIN_SAMPLES - 1),         // lange genug gedrückt -> wecken
+      I_MOVI(R1, 0),                        // sonst zu kurz: Zähler zurück
       I_ST(R1, R3, 0),
       I_HALT(),
       M_LABEL(2),
@@ -225,7 +228,7 @@ static bool armUlpWake() {
   rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);
   rtc_gpio_pulldown_dis((gpio_num_t)cfg::PIN_SHUTTER);
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // RTC-GPIO lesbar halten
-  ulp_set_wakeup_period(0, 20000);
+  ulp_set_wakeup_period(0, ULP_PERIOD_US);
   if (esp_sleep_enable_ulp_wakeup() != ESP_OK || ulp_run(0) != ESP_OK) return false;
   return true;
 }
@@ -240,7 +243,7 @@ void powerOff() {
   while (shutterDown()) delay(10);
   delay(50);  // Prellen abwarten
   if (armUlpWake()) {
-    Serial.println("[board] aus (Tiefschlaf, AI-Taste drücken und loslassen weckt)");
+    Serial.println("[board] aus (Tiefschlaf, AI-Taste 1 s halten und loslassen weckt)");
   } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)
     Serial.println("[board] aus (Tiefschlaf, ULP nicht verfügbar, Wecken über GPIO0)");
     rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);

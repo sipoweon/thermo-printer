@@ -62,6 +62,7 @@ constexpr int CAM_H = 480;
 // "AI-Taste" = GPIO0 (low-aktiv). Dient als Auslöser.
 constexpr int PIN_SHUTTER = 0;
 constexpr uint32_t POWER_OFF_HOLD_MS = 2000;  // so lange halten = ausschalten
+constexpr uint32_t POWER_ON_HOLD_MS = 1000;  // Einschalten: so lange halten, dann loslassen
 
 // ------------------------------------------- Lautsprecher (NS4168, I2S) ----
 constexpr int PIN_I2S_BCLK = 5;

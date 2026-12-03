@@ -18,7 +18,7 @@ struct Rect {
 
 struct ToneParams {
   int8_t brightness = 0;  // -5..+5
-  int8_t exposure = 0;    // Belichtungskorrektur in Blenden (-2..+2)
+  int8_t exposure = 0;    // Belichtungskorrektur in Blenden (-3..+3)
   int8_t contrast = 0;    // -5..+5
   uint8_t gamma10 = 12;   // Gamma * 10 (>10 hellt Mitteltöne auf, gleicht Punktzuwachs aus)
   bool autoLevel = true;  // Histogramm strecken (lo/hi)

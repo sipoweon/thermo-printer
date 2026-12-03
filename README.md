@@ -34,13 +34,14 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
 - **Belichtungskorrektur** ±2 Blenden mit − / + direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
-- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, kurz drücken = an.
+- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
 - **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
 - **Alle Fotos auf microSD:** jedes Foto farbig als JPG, auf Wunsch zusätzlich das gedruckte
-  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen.
+  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen. Über die
+  Handy-Seite lassen sich die Fotos ansehen und aufs Handy speichern.
 
 ## Bedienung
 
@@ -55,7 +56,7 @@ Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
    [☰]    ● MX06    [−][+]
                       +1        ← aktuelle Belichtungskorrektur (nur wenn nicht 0)
 
-   [‹]     ••• Natürlich     [›]
+   [‹]     ••• Preset 1      [›]
 ```
 
 Hochkant steht der Druckerstatus in der zweiten Zeile links.
@@ -68,7 +69,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | Vorschau antippen | Bedienelemente aus-/einblenden |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
-| **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−2 … +2) |
+| **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
@@ -88,6 +89,8 @@ herausfinden.
 steht der Wert (z. B. `+1`) orange unter den Knöpfen. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
 „−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
+Deshalb gehört sie nicht zum Look: Der Look ist der Stil, die Belichtung passt das Bild an
+das Licht der Situation an, wie das Belichtungsrad an einer Kamera.
 **Nochmal drucken** gibt es weiter im Menü (Drucker → „Letztes Bild nochmal“) und auf der
 Handy-Seite.
 
@@ -102,8 +105,9 @@ Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
 loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf. Zum
-Einschalten die AI-Taste kurz drücken: Die Kamera startet beim **Loslassen**. Den Druck
-erkennt der stromsparende ULP-Coprozessor. GPIO0 ist der Boot-Pin, wäre er beim Neustart
+Einschalten die AI-Taste **1 s halten und loslassen**: Die Kamera startet beim Loslassen,
+ein kurzer Druck (z. B. in der Tasche) reicht nicht. Den Druck erkennt der stromsparende
+ULP-Coprozessor. GPIO0 ist der Boot-Pin, wäre er beim Neustart
 noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
 Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
@@ -113,7 +117,7 @@ Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons ein
 **Menü:** Die Startseite zeigt sechs Karten mit dem aktuellen Stand darunter: **Handy**
 (QR-Code fürs Einstellen am Handy), **Look**, **Bild & Druck** (Belichtung, Format,
 Druckdichte, Drucktempo, Vorschub, Spiegeln, Kopfüber), **Kamera** (Ausrichtung,
-Auslöseton, Licht, Display, Kameratakt, Ausschalten), **SD-Karte** und **Drucker**
+Auslöseton, Licht, Display-Helligkeit (1–10), Kameratakt, Ausschalten), **SD-Karte** und **Drucker**
 (Testdruck, Papier vorschieben, Letztes Bild nochmal, Drucker suchen, Protokoll, Drucker
 vergessen). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
 Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **−** /
@@ -123,7 +127,7 @@ Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **
 
 Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
 Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Es gibt drei Looks (ab Werk
-„Natürlich", „Knackig", „Retro"). Am Handy wählst du einen Look aus, gibst ihm einen Namen
+„Preset 1", „Preset 2", „Preset 3"). Am Handy wählst du einen Look aus, gibst ihm einen Namen
 und stellst ihn ein – die Kamera zeigt die Wirkung dabei live. Unterwegs wechselst du dann
 ohne Handy mit ‹ › zwischen den drei Looks.
 
@@ -169,6 +173,13 @@ Die Nummerierung zählt nach dem höchsten vorhandenen Bild weiter. Eine später
 Karte wird beim nächsten Foto (spätestens nach einer Minute) oder über **Karte prüfen**
 erkannt. Auf der Handy-Seite steht, wie viele Bilder auf der Karte sind und wie viel Platz
 frei ist. Bilder vom Handy werden nicht gespeichert (die hast du ja schon).
+
+**Fotos aufs Handy holen:** Auf der Handy-Seite unter „Fotos auf der SD-Karte“ →
+**Fotos anzeigen**. Die Vorschaubilder laden nacheinander, neueste zuerst. Ein Foto
+antippen → **Foto speichern** (JPG) bzw. **Druckbild speichern** (BMP, nur mit
+„Foto+Druck“). Am iPhone landet „Speichern“ unter *Dateien → Downloads*. Direkt in die
+Fotos-App: das große Bild lange drücken → „Zu Fotos hinzufügen“. Das klappt nur im
+richtigen Browser, nicht im Mini-Fenster (zweiten QR-Code nutzen).
 
 ## Bauen und Flashen
 
@@ -365,7 +376,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
 - **Vorschau ruckelt / hängt kurz:** Menü → Kamera → **Kameratakt** (8 / 10 / 16 / 20 MHz,
-  auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
+  Standard 20 MHz, auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
   bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
   unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
   selbst nutzt 10 MHz. Bei wenig Licht wird jede Kamera langsamer (längere Belichtung).
@@ -375,7 +386,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
   Kamera-Task zusätzlich.
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 mindestens
-  zweimal im Abstand von 20 ms LOW war und dann wieder HIGH ist. Ein externer Taster muss
+  1 s lang LOW war (`POWER_ON_HOLD_MS`, alle 20 ms geprüft) und dann wieder HIGH ist. Ein externer Taster muss
   gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **AI-Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
   `[board] aus (Tiefschlaf, …)` und nach dem Einschalten `[board] mit der AI-Taste

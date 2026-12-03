@@ -27,7 +27,7 @@ void load() {
     if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
     // v7 -> v9: Belichtung, Ausrichtung, Auslöseton liegen hinter dem alten Block und
     // haben deshalb schon ihre Standardwerte
-    if (tmp.version == 7) tmp.version = 10;
+    if (tmp.version == 7) tmp.version = 10;  // weiter mit v10 -> v11
     if (tmp.version == 8) {  // v8 -> v9: Belichtung in ganzen Blenden, quer als Standard
       tmp.exposure = (int8_t)(tmp.exposure / 2);
       tmp.orient = Orient::QuerLinks;
@@ -36,6 +36,13 @@ void load() {
     if (tmp.version == 9) {  // v9 -> v10: Kameratakt wählbar
       tmp.camMhz = tmp.fastCam ? 16 : 10;
       tmp.version = 10;
+    }
+    if (tmp.version == 10) {  // v10 -> v11: Looks heißen ab Werk "Preset 1..3"
+      static const char* const kOld[kLooks] = {"Natürlich", "Knackig", "Retro"};
+      const Settings def;
+      for (int i = 0; i < kLooks; ++i)
+        if (!strcmp(tmp.looks[i].name, kOld[i])) memcpy(tmp.looks[i].name, def.looks[i].name, sizeof def.looks[i].name);
+      tmp.version = 11;
     }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
