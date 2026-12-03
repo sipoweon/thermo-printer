@@ -102,6 +102,16 @@ const char* protoName(ProtoChoice p) {
   }
 }
 
+void resetLook(Settings& s, int index) {
+  if (index < 0 || index >= kLooks) return;
+  const Settings def;
+  Look& l = s.looks[index];
+  char name[sizeof l.name];
+  memcpy(name, l.name, sizeof name);
+  l = def.looks[index];
+  memcpy(l.name, name, sizeof name);
+}
+
 void setLookName(Look& l, const char* name) {
   while (*name == ' ') ++name;
   // Nur vollständige UTF-8-Zeichen übernehmen, die in den Puffer passen

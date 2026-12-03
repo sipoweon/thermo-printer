@@ -388,6 +388,19 @@ static void buildMenu() {
        [](int d) { clampAddU(LK().sharpen, d, 0, 3); }, true},
       {Kind::Toggle, "Auto-Kontrast", [] { return onOff(LK().autoLevel); },
        [](int) { LK().autoLevel = !LK().autoLevel; }, true},
+      action("Look zurücksetzen", [](int) {
+        // zweimal tippen, damit nichts aus Versehen verloren geht
+        static uint32_t armedAt = 0;
+        if (!armedAt || millis() - armedAt > 3000) {
+          armedAt = millis();
+          toast("Zum Zurücksetzen nochmal tippen");
+          return;
+        }
+        armedAt = 0;
+        settings::resetLook(S(), S().preset % kLooks);
+        settings::markDirty();
+        toast("%s zurückgesetzt", LK().name);
+      }),
 
       header("BILD & DRUCK"),
       {Kind::Value, "Format", [] { return String(settings::formatName(S().format)); },
@@ -838,6 +851,7 @@ static void drawToast() {
   if (st.messageAt && millis() - st.messageAt < 2500 && st.messageAt > at) msg = st.message;
   if (!msg || !msg[0]) return;
   canvas.setFont(F_MED);
+  if (canvas.textWidth(msg) > cfg::LCD_W - 64) canvas.setFont(F_SMALL);  // lange Meldung
   const int w = std::min(cfg::LCD_W - 40, (int)canvas.textWidth(msg) + 24);
   const int y = cfg::LCD_H - 100;
   canvas.fillRoundRect((cfg::LCD_W - w) / 2, y, w, 30, 15, C_BAR);

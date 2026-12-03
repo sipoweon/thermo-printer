@@ -79,6 +79,10 @@ Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Es gibt drei Looks (ab Wer
 und stellst ihn ein – die Kamera zeigt die Wirkung dabei live. Unterwegs wechselst du dann
 ohne Handy mit ‹ › zwischen den drei Looks.
 
+**Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → LOOK, dort zweimal
+tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
+Looks wieder auf die Werkswerte. Der Name bleibt.
+
 ### Einstellen am Handy
 
 1. **☰** → **Am Handy einstellen** – das Display zeigt einen QR-Code.

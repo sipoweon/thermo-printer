@@ -110,10 +110,11 @@ async function api(p,o){const r=await fetch(p,Object.assign({cache:'no-store'},o
 function txt(f,v){if(f.o)return f.o[v];let s=f.d?(v/f.d).toFixed(1):(f.min<0&&v>0?'+'+v:''+v);return s+(f.u||'')}
 function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild}
 function build(fields){
-  const root=$('#set');let card=null,grp='',sdCard=null;
+  const root=$('#set');let card=null,grp='',sdCard=null,lookCard=null;
   for(const f of fields){
     if(f.g!==grp){grp=f.g;root.append(el('<h2>'+grp+'</h2>'));card=el('<div class="card"></div>');root.append(card);
       if(grp==='Looks')card.append(el('<div class="hint" style="padding-top:12px">Drei Looks für den schnellen Wechsel an der Kamera mit den Pfeiltasten&nbsp;‹&nbsp;›. Alle Regler in diesem Block gehören zum gewählten Look.</div>'));
+      if(grp==='Looks')lookCard=card;
       if(grp==='SD-Karte')sdCard=card}
     const r=el('<div class="row"></div>');card.append(r);let c;
     if(f.t){
@@ -139,6 +140,10 @@ function build(fields){
     }
     c.f=f;ctl[f.k]=c;
   }
+  if(lookCard){const bb=el('<div class="btns"><button class="btn">Look zurücksetzen</button></div>');lookCard.append(bb);
+    bb.firstChild.onclick=async()=>{const n=ctl.name&&ctl.name.v||'Look';
+      if(!confirm('Bildeinstellungen von „'+n+'“ auf Werkswerte zurücksetzen? Der Name bleibt.'))return;
+      try{await api('/api/do?a=resetlook')}catch(e){};poll()}}
   if(sdCard){sdCard.append(el('<div class="hint" style="padding-top:12px">Jedes Foto landet im Ordner <b>ThermoCam</b>: farbig als JPG, mit „Foto+Druck“ zusätzlich das gedruckte Schwarzweißbild als BMP. <span id="sdx"></span></div>'));
     const bb=el('<div class="btns"><button class="btn">Karte prüfen</button></div>');sdCard.append(bb);
     bb.firstChild.onclick=async()=>{try{await api('/api/do?a=sdcheck')}catch(e){};setTimeout(poll,1500)}}

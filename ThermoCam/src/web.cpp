@@ -234,6 +234,11 @@ static void hDo() {
   else if (a == "scan") printer::startScan();
   else if (a == "forget") printer::forget();
   else if (a == "sdcheck") storage::recheck();
+  else if (a == "resetlook") {
+    Settings& s = settings::get();
+    settings::resetLook(s, s.preset % kLooks);
+    settings::markDirty();
+  }
   else if (a == "wifioff") g_want = false;  // Task schaltet nach der Antwort ab
   else if (a == "off") pushCmd(Cmd::PowerOff);
   else {

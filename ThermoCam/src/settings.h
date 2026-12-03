@@ -55,6 +55,8 @@ Settings& get();
 inline Look& look(Settings& s) { return s.looks[s.preset % kLooks]; }
 inline const Look& look(const Settings& s) { return s.looks[s.preset % kLooks]; }
 void setLookName(Look& l, const char* name);  // kürzt UTF-8-sicher
+// Bildeinstellungen des Looks auf Werkswerte (Raster, Helligkeit, Kontrast, ...). Name bleibt.
+void resetLook(Settings& s, int index);
 void load();
 void save();          // sofort speichern
 void markDirty();     // verzögert speichern (Flash schonen)
