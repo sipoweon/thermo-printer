@@ -39,20 +39,47 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 
 ## Bedienung
 
+Die Vorschau füllt das ganze Display. Der Bereich, der gedruckt wird, ist hell; was
+außerhalb liegt, ist abgedunkelt. Die Bedienelemente liegen als kleine Inseln darüber:
+
+```
+ ● MX06                     Hoch 3:4
+ ┌─────────────────────────────────┐
+ │                                 │
+ │           Live-Vorschau         │
+ │                                 │
+ └─────────────────────────────────┘
+ ‹   [QR]     ••• Natürlich    [↻]   ›
+```
+
 | Aktion | Wirkung |
 |---|---|
-| **AI-Taste** (GPIO0) oder runder Knopf unten | Foto aufnehmen und drucken |
+| **AI-Taste** (GPIO0) | Foto aufnehmen und drucken |
+| **‹ / ›** (untere Ecken) | vorheriger / nächster **Look** |
+| Look-Anzeige unten antippen | nächster Look |
+| **QR-Knopf** (neben ‹) | Einstellungen: QR-Code fürs Handy, von dort auch ins Gerätemenü |
+| **↻** (neben ›) | letztes Foto erneut drucken |
+| Wischen links/rechts über die Vorschau | Look wechseln |
+| Wischen hoch/runter | Helligkeit des aktuellen Looks +/− |
 | Vorschau antippen | 1:1-Lupe an/aus |
-| Wischen links/rechts über die Vorschau | Rasterverfahren wechseln |
-| Wischen hoch/runter | Helligkeit +/− |
-| Statusleiste links antippen | Drucker suchen / wählen |
-| Statusleiste rechts antippen | Format wechseln |
-| „nochmal" (unten rechts) | letztes Foto erneut drucken |
-| ☰ (unten links) | Einstellungen |
+| oben links antippen | Drucker suchen / wählen |
+| oben rechts antippen | Format wechseln |
+
+Oben links: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; oben rechts
+Format, „WLAN" (wenn an), Warteschlange (⧗) und Akkustand (nur V5X-Drucker melden ihn).
+
+### Looks
+
+Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
+Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Es gibt drei Looks (ab Werk
+„Natürlich", „Knackig", „Retro"). Am Handy wählst du einen Look aus, gibst ihm einen Namen
+und stellst ihn ein – die Kamera zeigt die Wirkung dabei live. Unterwegs wechselst du dann
+ohne Handy mit ‹ › zwischen den drei Looks.
 
 ### Einstellen am Handy
 
-1. Menü → **Am Handy einstellen …** – das Display zeigt einen QR-Code.
+1. **QR-Knopf** unten links (oder Menü → **Am Handy einstellen …**) – das Display zeigt
+   einen QR-Code.
 2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
 3. Die Einstellungsseite öffnet sich von selbst (wie ein Hotel-WLAN-Login). Falls nicht:
    Das Display zeigt dann einen zweiten QR-Code für `http://192.168.4.1`.
@@ -62,15 +89,12 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
 später also wieder von selbst. Das WLAN schaltet sich ab über „WLAN beenden" (Handy),
 „WLAN aus" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
-„WLAN" in der Statusleiste. WLAN und Bluetooth teilen sich die Antenne – Drucke können
+„WLAN" oben rechts und der QR-Knopf leuchtet orange. WLAN und Bluetooth teilen sich die Antenne – Drucke können
 währenddessen etwas länger dauern.
 
 **Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
 (Querformat wird auf Wunsch gedreht) und schickt es als Graustufenbild; gerastert wird auf
-der Kamera mit den aktuellen Bild-Einstellungen.
-
-In der Statusleiste: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt;
-rechts Format, Warteschlange (⧗) und Akkustand des Druckers (nur V5X-Drucker melden ihn).
+der Kamera mit dem aktuellen Look.
 
 ## Bauen und Flashen
 
@@ -144,7 +168,7 @@ die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft
    eine Verbindung an).
 2. ThermoCam starten. Sie sucht automatisch nach Druckern, die den Dienst `0xAE30/0xAF30`
    anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
-   Wird nichts gefunden: Statusleiste links antippen → Liste aller BLE-Geräte → Drucker
+   Wird nichts gefunden: oben links antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
 3. **Menü → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
    Druckdichte und Gamma einstellen.

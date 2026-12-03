@@ -24,6 +24,7 @@ static uint16_t swapped(uint16_t c) { return (uint16_t)((c >> 8) | (c << 8)); }
 // Thermopapier-Look: warmweißes Papier, fast schwarze Punkte
 static uint16_t C_PAPER, C_INK, C_BG, C_BAR, C_TEXT, C_DIM, C_ACCENT, C_OK, C_WARN, C_ERR, C_BLUE;
 static uint16_t S_PAPER, S_INK;  // byte-getauscht für den Direktzugriff
+static uint16_t S_PAPER_DIM, S_INK_DIM;  // außerhalb des Druckbereichs
 
 static const lgfx::IFont* F_SMALL = &lgfx::fonts::efontJA_12;
 static const lgfx::IFont* F_MED = &lgfx::fonts::efontJA_16;
@@ -45,6 +46,7 @@ static uint32_t g_flashUntil = 0;
 static int g_shotCount = 0;
 static char g_toast[48] = "";
 static uint32_t g_toastAt = 0;
+static uint32_t g_lookToastAt = 0;  // großer Hinweis beim Look-Wechsel
 static uint32_t g_fpsT0 = 0;
 static int g_fpsFrames = 0, g_fps = 0;
 
@@ -78,15 +80,47 @@ static void applyLightSetting() {
 }
 
 // ----------------------------------------------------- Vorschau-Geometrie ----
-static void previewBox(Format f, int& x, int& y, int& w, int& h) {
-  int pw, ph;
-  cam::printSize(f, pw, ph);
-  if (f == Format::LandscapeBig) std::swap(pw, ph);  // unrotiert anzeigen
-  const float s = std::min((float)cfg::PREVIEW_W / pw, (float)cfg::PREVIEW_H / ph);
-  w = std::max(8, (int)(pw * s)) & ~1;
-  h = std::max(8, (int)(ph * s));
-  x = (cfg::PREVIEW_W - w) / 2;
-  y = cfg::PREVIEW_Y + (cfg::PREVIEW_H - h) / 2;
+// Vollbild-Sucher: Der Druckbereich wird so groß wie möglich gezeigt, der Rest des
+// Displays mit dem angrenzenden Kamerabild gefüllt und abgedunkelt (wird nicht gedruckt).
+struct View {
+  img::Rect src;           // Ausschnitt aus dem Kamerabild
+  int x, y, w, h;          // Lage auf dem Display
+  int px, py, pw, ph;      // Druckbereich auf dem Display
+};
+
+static View viewFor(Format f, int fw, int fh) {
+  const img::Rect c = cam::cropFor(f, fw, fh);
+  const float s = std::min((float)cfg::PREVIEW_W / c.w, (float)cfg::PREVIEW_H / c.h);
+  const int ew = std::min(fw, (int)(cfg::PREVIEW_W / s));
+  const int eh = std::min(fh, (int)(cfg::PREVIEW_H / s));
+  View v;
+  v.src = {std::max(0, std::min(fw - ew, c.x + c.w / 2 - ew / 2)),
+           std::max(0, std::min(fh - eh, c.y + c.h / 2 - eh / 2)), ew, eh};
+  v.w = std::min(cfg::PREVIEW_W, (int)lroundf(ew * s));
+  v.h = std::min(cfg::PREVIEW_H, (int)lroundf(eh * s));
+  v.x = (cfg::PREVIEW_W - v.w) / 2;
+  v.y = cfg::PREVIEW_Y + (cfg::PREVIEW_H - v.h) / 2;
+  v.pw = std::min(v.w, (int)lroundf(c.w * s));
+  v.ph = std::min(v.h, (int)lroundf(c.h * s));
+  v.px = (cfg::PREVIEW_W - v.pw) / 2;
+  v.py = cfg::PREVIEW_Y + (cfg::PREVIEW_H - v.ph) / 2;
+  return v;
+}
+
+// Sucherbild (0/1) in den Canvas: im Druckbereich Papier/Tinte, außerhalb abgedunkelt
+static void blitView(const uint8_t* bits, const View& v) {
+  uint16_t* buf = (uint16_t*)canvas.getBuffer();
+  for (int y = 0; y < v.h; ++y) {
+    const int dy = v.y + y;
+    const bool rowIn = dy >= v.py && dy < v.py + v.ph;
+    const uint8_t* src = bits + (size_t)y * v.w;
+    uint16_t* dst = buf + (size_t)dy * cfg::LCD_W + v.x;
+    for (int x = 0; x < v.w; ++x) {
+      const int dx = v.x + x;
+      const bool in = rowIn && dx >= v.px && dx < v.px + v.pw;
+      dst[x] = src[x] ? (in ? S_INK : S_INK_DIM) : (in ? S_PAPER : S_PAPER_DIM);
+    }
+  }
 }
 
 // 1-Bit-Bild in den Canvas kopieren (0/1 -> Papier/Tinte)
@@ -133,7 +167,7 @@ static void captureFrom(camera_fb_t* fb) {
     return;
   }
   uint8_t lo = 0, hi = 255;
-  if (s.autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
+  if (settings::look(s).autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
   printer::Job* j = newJob(gray, w, h);
   j->proc = settings::procParams(s, lo, hi);
   ++g_shotCount;
@@ -161,8 +195,8 @@ static void testPrint() {
   snprintf(line, sizeof line, "%s  (%s)", st.name, tp::familyName(st.family));
   spr.drawString(line, 8, 40);
   const Settings& s = settings::get();
-  snprintf(line, sizeof line, "Dichte %d  %s  Tempo %s", s.density,
-           img::ditherName(s.dither), settings::speedName(s.speed));
+  snprintf(line, sizeof line, "%s  Dichte %d  Tempo %s", settings::look(s).name, s.density,
+           settings::speedName(s.speed));
   spr.drawString(line, 8, 62);
   // Graukeil
   for (int x = 0; x < W; ++x) {
@@ -221,6 +255,15 @@ static void clampAdd(int8_t& v, int d, int lo, int hi) { v = (int8_t)std::max(lo
 static void clampAddU(uint8_t& v, int d, int lo, int hi) { v = (uint8_t)std::max(lo, std::min(hi, (int)v + d)); }
 
 static Settings& S() { return settings::get(); }
+static Look& LK() { return settings::look(settings::get()); }
+
+static void switchLook(int dir) {
+  Settings& s = settings::get();
+  s.preset = (uint8_t)((s.preset + dir + kLooks) % kLooks);
+  settings::markDirty();
+  g_lookToastAt = millis();
+  g_dirty = true;
+}
 
 static void openRemote() {
   web::start();
@@ -232,19 +275,20 @@ static void openRemote() {
 static void buildMenu() {
   g_items = {
       {"Am Handy einstellen …", nullptr, [](int) { openRemote(); }},
+      {"Look", [] { return String(LK().name); }, [](int d) { switchLook(d); }},
+      {"· Raster", [] { return String(img::ditherName(LK().dither)); },
+       [](int d) { cycle(LK().dither, d, (int)img::Dither::COUNT); }},
+      {"· Helligkeit", [] { return String(LK().brightness > 0 ? "+" : "") + String(LK().brightness); },
+       [](int d) { clampAdd(LK().brightness, d, -5, 5); }},
+      {"· Kontrast", [] { return String(LK().contrast > 0 ? "+" : "") + String(LK().contrast); },
+       [](int d) { clampAdd(LK().contrast, d, -5, 5); }},
+      {"· Gamma", [] { return String(LK().gamma10 / 10.0f, 1); },
+       [](int d) { clampAddU(LK().gamma10, d, 5, 25); }},
+      {"· Schärfe", [] { return String(LK().sharpen); }, [](int d) { clampAddU(LK().sharpen, d, 0, 3); }},
+      {"· Auto-Kontrast", [] { return String(LK().autoLevel ? "An" : "Aus"); },
+       [](int) { LK().autoLevel = !LK().autoLevel; }},
       {"Format", [] { return String(settings::formatName(S().format)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
-      {"Raster", [] { return String(img::ditherName(S().dither)); },
-       [](int d) { cycle(S().dither, d, (int)img::Dither::COUNT); }},
-      {"Helligkeit", [] { return String(S().brightness > 0 ? "+" : "") + String(S().brightness); },
-       [](int d) { clampAdd(S().brightness, d, -5, 5); }},
-      {"Kontrast", [] { return String(S().contrast > 0 ? "+" : "") + String(S().contrast); },
-       [](int d) { clampAdd(S().contrast, d, -5, 5); }},
-      {"Gamma", [] { return String(S().gamma10 / 10.0f, 1); },
-       [](int d) { clampAddU(S().gamma10, d, 5, 25); }},
-      {"Schärfe", [] { return String(S().sharpen); }, [](int d) { clampAddU(S().sharpen, d, 0, 3); }},
-      {"Auto-Kontrast", [] { return String(S().autoLevel ? "An" : "Aus"); },
-       [](int) { S().autoLevel = !S().autoLevel; }},
       {"Druckdichte", [] { return String(S().density); }, [](int d) { clampAddU(S().density, d, 1, 5); }},
       {"Vorschub", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
@@ -429,13 +473,15 @@ static void drawRemote() {
       canvas.drawString("http://192.168.4.1", cx, y + 16);
     }
   }
-  // WLAN aus
-  const int by = cfg::LCD_H - REMOTE_BTN_H - 2;
-  canvas.fillRoundRect(40, by, cfg::LCD_W - 80, REMOTE_BTN_H - 4, 8, C_BAR);
+  // Gerätemenü | WLAN aus
+  const int by = cfg::LCD_H - REMOTE_BTN_H - 2, bh = REMOTE_BTN_H - 4;
+  canvas.fillRoundRect(8, by, 108, bh, 8, C_BAR);
+  canvas.fillRoundRect(124, by, 108, bh, 8, C_BAR);
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString("WLAN aus", cx, by + (REMOTE_BTN_H - 4) / 2);
+  canvas.drawString("Menü", 62, by + bh / 2);
+  canvas.drawString("WLAN aus", 178, by + bh / 2);
   drawTitle("Handy");
 }
 
@@ -445,9 +491,12 @@ static void remoteTap(int x, int y) {
     return;
   }
   if (y > cfg::LCD_H - REMOTE_BTN_H - 4) {
-    web::stop();
     g_screen = Screen::Menu;
-    toast("WLAN aus");
+    g_menuScroll = 0;
+    if (x >= cfg::LCD_W / 2) {
+      web::stop();
+      toast("WLAN aus");
+    }
   }
 }
 
@@ -476,7 +525,7 @@ static void serviceWeb() {
   if (web::takeUpload(gray, w, h)) {
     const Settings& s = settings::get();
     uint8_t lo = 0, hi = 255;
-    if (s.autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
+    if (settings::look(s).autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
     printer::Job* j = newJob(gray, w, h);
     j->proc = settings::procParams(s, lo, hi);
     submitOrDrop(j, "Bild vom Handy -> Druck");
@@ -502,9 +551,44 @@ static void serviceWeb() {
 }
 
 // ------------------------------------------------------- Kamera-Ansicht ----
-static void drawStatusBar() {
+static void pill(int x, int y, int w, int h) { canvas.fillRoundRect(x, y, w, h, h / 2, C_BAR); }
+
+static void roundButton(int cx, int cy) {
+  canvas.fillCircle(cx, cy, 15, C_BAR);
+  canvas.drawCircle(cx, cy, 15, C_DIM);
+}
+
+static void chevron(int cx, int cy, int dir, uint16_t c) {
+  for (int t = -1; t <= 1; ++t) {
+    canvas.drawLine(cx + 3 * dir + t, cy - 6, cx - 3 * dir + t, cy, c);
+    canvas.drawLine(cx - 3 * dir + t, cy, cx + 3 * dir + t, cy + 6, c);
+  }
+}
+
+// QR-Symbol für den Einstellungs-/Handy-Knopf
+static void qrIcon(int cx, int cy, uint16_t c) {
+  const int x0 = cx - 8, y0 = cy - 8;
+  auto finder = [&](int x, int y) {
+    canvas.drawRect(x, y, 7, 7, c);
+    canvas.fillRect(x + 2, y + 2, 3, 3, c);
+  };
+  finder(x0, y0);
+  finder(x0 + 10, y0);
+  finder(x0, y0 + 10);
+  canvas.fillRect(x0 + 10, y0 + 10, 2, 2, c);
+  canvas.fillRect(x0 + 14, y0 + 10, 3, 2, c);
+  canvas.fillRect(x0 + 11, y0 + 13, 2, 4, c);
+  canvas.fillRect(x0 + 15, y0 + 14, 2, 3, c);
+}
+
+// "Nochmal"-Symbol: Kreispfeil
+static void againIcon(int cx, int cy, uint16_t c) {
+  canvas.fillArc(cx, cy, 8, 6, 40, 320, c);
+  canvas.fillTriangle(cx + 4, cy - 9, cx + 11, cy - 3, cx + 3, cy - 1, c);
+}
+
+static void drawTopOverlay() {
   const printer::Status st = printer::status();
-  canvas.fillRect(0, 0, cfg::LCD_W, cfg::STATUS_H, C_BAR);
   uint16_t dot = C_WARN;
   char left[40];
   switch (st.state) {
@@ -516,18 +600,16 @@ static void drawStatusBar() {
       dot = C_BLUE;
       snprintf(left, sizeof left, "Druckt %d%%", std::max(0, st.progress));
       break;
-    case printer::State::Connecting:
-      snprintf(left, sizeof left, "Verbinde …");
-      break;
-    default:
-      snprintf(left, sizeof left, "Suche Drucker …");
-      break;
+    case printer::State::Connecting: snprintf(left, sizeof left, "Verbinde …"); break;
+    default: snprintf(left, sizeof left, "Suche …"); break;
   }
-  canvas.fillCircle(9, cfg::STATUS_H / 2, 4, dot);
   canvas.setFont(F_SMALL);
-  canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-  canvas.drawString(left, 18, cfg::STATUS_H / 2);
+  const int lw = canvas.textWidth(left) + 24;
+  pill(3, 3, lw, 18);
+  canvas.fillCircle(12, 12, 4, dot);
+  canvas.setTextColor(C_TEXT);
+  canvas.drawString(left, 20, 12);
 
   char right[40];
   const Settings& s = settings::get();
@@ -535,29 +617,56 @@ static void drawStatusBar() {
                    settings::formatName(s.format));
   if (st.queued > 0) n += snprintf(right + n, sizeof right - n, "  ⧗%d", st.queued);
   if (st.battery >= 0) snprintf(right + n, sizeof right - n, "  %d%%", st.battery);
+  const int rw = canvas.textWidth(right) + 16;
+  pill(cfg::LCD_W - 3 - rw, 3, rw, 18);
   canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-  canvas.setTextColor(C_DIM);
-  canvas.drawString(right, cfg::LCD_W - 6, cfg::STATUS_H / 2);
+  canvas.setTextColor(C_TEXT);
+  canvas.drawString(right, cfg::LCD_W - 11, 12);
 }
 
-static void drawBottomBar() {
-  const int y0 = cfg::LCD_H - cfg::BAR_H;
-  canvas.fillRect(0, y0, cfg::LCD_W, cfg::BAR_H, C_BAR);
+// Untere Reihe:  ‹  [QR]   ••• Look   [↻]  ›
+static constexpr int BTN_Y = cfg::LCD_H - 19;
+static constexpr int BTN_PREV_X = 18, BTN_SET_X = 53, BTN_AGAIN_X = cfg::LCD_W - 53,
+                     BTN_NEXT_X = cfg::LCD_W - 18;
+
+static void drawBottomOverlay() {
+  roundButton(BTN_PREV_X, BTN_Y);
+  chevron(BTN_PREV_X - 1, BTN_Y, +1, C_ACCENT);
+  roundButton(BTN_NEXT_X, BTN_Y);
+  chevron(BTN_NEXT_X + 1, BTN_Y, -1, C_ACCENT);
+  roundButton(BTN_SET_X, BTN_Y);
+  qrIcon(BTN_SET_X, BTN_Y, web::active() ? C_ACCENT : C_TEXT);
+  roundButton(BTN_AGAIN_X, BTN_Y);
+  againIcon(BTN_AGAIN_X, BTN_Y, C_TEXT);
+
+  // Look-Anzeige: Punkte + Name
+  const Settings& s = settings::get();
   canvas.setFont(F_SMALL);
+  const int maxW = BTN_AGAIN_X - BTN_SET_X - 38;
+  const int tw = std::min(maxW - 30, (int)canvas.textWidth(settings::look(s).name));
+  const int w = tw + 30, x = (cfg::LCD_W - w) / 2;
+  pill(x, BTN_Y - 11, w, 22);
+  for (int i = 0; i < kLooks; ++i)
+    canvas.fillCircle(x + 9 + i * 6, BTN_Y, 2, i == s.preset % kLooks ? C_ACCENT : C_DIM);
+  canvas.setClipRect(x + 24, BTN_Y - 11, tw + 1, 22);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_left);
   canvas.setTextColor(C_TEXT);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-  // Menü
-  for (int i = 0; i < 3; ++i) canvas.fillRect(28, y0 + 14 + i * 6, 22, 2, C_TEXT);
-  // Auslöser
-  const int cx = cfg::LCD_W / 2, cy = y0 + cfg::BAR_H / 2;
-  canvas.fillCircle(cx, cy, 18, C_TEXT);
-  canvas.fillCircle(cx, cy, 15, C_BAR);
-  canvas.fillCircle(cx, cy, 13, g_shootRequest ? C_ACCENT : C_TEXT);
-  // Nochmal
-  canvas.drawString("nochmal", 200, cy);
+  canvas.drawString(settings::look(s).name, x + 24, BTN_Y);
+  canvas.clearClipRect();
 }
 
 static void drawToast() {
+  // Look-Wechsel: groß in der Mitte
+  if (millis() - g_lookToastAt < 900) {
+    const Look& l = settings::look(settings::get());
+    canvas.setFont(F_MED);
+    const int w = std::min(cfg::LCD_W - 30, (int)canvas.textWidth(l.name) + 36);
+    const int y = cfg::LCD_H / 2 - 22;
+    canvas.fillRoundRect((cfg::LCD_W - w) / 2, y, w, 44, 12, C_BAR);
+    canvas.setTextColor(C_ACCENT);
+    canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.drawString(l.name, cfg::LCD_W / 2, y + 22);
+  }
   const printer::Status st = printer::status();
   const char* msg = nullptr;
   uint32_t at = 0;
@@ -569,7 +678,7 @@ static void drawToast() {
   if (!msg || !msg[0]) return;
   canvas.setFont(F_SMALL);
   const int w = std::min(cfg::LCD_W - 16, (int)canvas.textWidth(msg) + 20);
-  const int y = cfg::LCD_H - cfg::BAR_H - 30;
+  const int y = cfg::LCD_H - cfg::BOTTOM_ZONE - 30;
   canvas.fillRoundRect((cfg::LCD_W - w) / 2, y, w, 24, 12, C_BAR);
   canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
@@ -606,14 +715,13 @@ static void renderCameraFrame(camera_fb_t* fb) {
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_ACCENT);
     canvas.setTextDatum(lgfx::textdatum_t::top_left);
-    canvas.drawString("1:1 Lupe", 4, cfg::PREVIEW_Y + 2);
+    canvas.drawString("1:1 Lupe", 6, cfg::TOP_ZONE);
     return;
   }
 
-  int x, y, w, h;
-  previewBox(s.format, x, y, w, h);
-  const img::Rect crop = cam::cropFor(s.format, fb->width, fb->height);
-  img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, g_prev, w, h, s.mirror, s.flip);
+  const View v = viewFor(s.format, fb->width, fb->height);
+  const int w = v.w, h = v.h;
+  img::sampleRgb565BE(fb->buf, fb->width, fb->height, v.src, g_prev, w, h, s.mirror, s.flip);
   uint8_t lo, hi;
   img::findLevels(g_prev, (size_t)w * h, lo, hi);
   g_lo = g_lo * 0.7f + lo * 0.3f;  // ruhiger, kein Flackern
@@ -621,7 +729,7 @@ static void renderCameraFrame(camera_fb_t* fb) {
   img::ProcParams p = settings::procParams(s, (uint8_t)g_lo, (uint8_t)g_hi);
   if (p.sharpen) p.sharpen = std::max(1, p.sharpen - 1);  // Vorschau ist kleiner
   img::process(g_prev, w, h, p);
-  blitBits(g_prev, w, h, 0, 0, x, y, w, h);
+  blitView(g_prev, v);
 }
 
 static void shoot(camera_fb_t*& fb) {
@@ -640,7 +748,7 @@ static void shoot(camera_fb_t*& fb) {
 }
 
 static void cameraTap(int x, int y) {
-  if (y < cfg::STATUS_H) {
+  if (y < cfg::TOP_ZONE) {
     if (x < cfg::LCD_W / 2) {
       g_screen = Screen::Printers;
       printer::startScan();
@@ -652,16 +760,18 @@ static void cameraTap(int x, int y) {
     }
     return;
   }
-  if (y >= cfg::LCD_H - cfg::BAR_H) {
-    if (x < 80) {
-      g_screen = Screen::Menu;
-      g_menuScroll = 0;
-      applyLightSetting();
-    } else if (x < 160) {
-      g_shootRequest = true;
-    } else {
+  if (y >= cfg::LCD_H - cfg::BOTTOM_ZONE) {
+    if (x < BTN_PREV_X + 18) {
+      switchLook(-1);
+    } else if (x < BTN_SET_X + 20) {
+      openRemote();
+    } else if (x >= BTN_NEXT_X - 18) {
+      switchLook(+1);
+    } else if (x >= BTN_AGAIN_X - 20) {
       printer::reprintLast();
       toast("Nochmal drucken");
+    } else {
+      switchLook(+1);  // Look-Anzeige antippen
     }
     return;
   }
@@ -670,15 +780,14 @@ static void cameraTap(int x, int y) {
 }
 
 static void cameraSwipe(int dx, int dy) {
-  Settings& s = settings::get();
   if (abs(dx) > abs(dy)) {
-    cycle(s.dither, dx < 0 ? 1 : -1, (int)img::Dither::COUNT);
-    toast("Raster: %s", img::ditherName(s.dither));
+    switchLook(dx < 0 ? 1 : -1);
   } else {
-    clampAdd(s.brightness, dy < 0 ? 1 : -1, -5, 5);
-    toast("Helligkeit %+d", s.brightness);
+    Look& l = LK();
+    clampAdd(l.brightness, dy < 0 ? 1 : -1, -5, 5);
+    toast("Helligkeit %+d", l.brightness);
+    settings::markDirty();
   }
-  settings::markDirty();
 }
 
 // ------------------------------------------------------------ Eingaben ----
@@ -727,8 +836,8 @@ static void handleInput() {
         case Screen::Remote: remoteTap(g_tx0, g_ty0); break;
       }
       applyLightSetting();
-    } else if (g_screen == Screen::Camera && g_ty0 > cfg::STATUS_H &&
-               g_ty0 < cfg::LCD_H - cfg::BAR_H && (abs(dx) > 30 || abs(dy) > 30)) {
+    } else if (g_screen == Screen::Camera && g_ty0 > cfg::TOP_ZONE &&
+               g_ty0 < cfg::LCD_H - cfg::BOTTOM_ZONE && (abs(dx) > 30 || abs(dy) > 30)) {
       cameraSwipe(dx, dy);
     }
   }
@@ -750,13 +859,17 @@ void begin(bool cameraOk) {
   C_BLUE = rgb(70, 150, 255);
   S_PAPER = swapped(C_PAPER);
   S_INK = swapped(C_INK);
+  S_PAPER_DIM = swapped(rgb(92, 90, 86));
+  S_INK_DIM = swapped(rgb(20, 20, 24));
 
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   canvas.createSprite(cfg::LCD_W, cfg::LCD_H);
-  g_prev = (uint8_t*)heap_caps_malloc((size_t)cfg::PREVIEW_W * cfg::PREVIEW_H,
-                                      MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  if (!g_prev) g_prev = (uint8_t*)malloc((size_t)cfg::PREVIEW_W * cfg::PREVIEW_H);
+  // Vorschaupuffer bevorzugt im schnellen internen RAM, aber genug Reserve fürs WLAN lassen
+  const size_t prevSize = (size_t)cfg::PREVIEW_W * cfg::PREVIEW_H;
+  if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) > prevSize + 80 * 1024)
+    g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!g_prev) g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_SPIRAM);
   buildMenu();
   applyLightSetting();
 }
@@ -779,8 +892,8 @@ void loop() {
     cam::release(fb);
 
     if (millis() < g_flashUntil) canvas.fillRect(0, cfg::PREVIEW_Y, cfg::LCD_W, cfg::PREVIEW_H, C_PAPER);
-    drawStatusBar();
-    drawBottomBar();
+    drawTopOverlay();
+    drawBottomOverlay();
     drawToast();
     canvas.pushSprite(&lcd, 0, 0);
 

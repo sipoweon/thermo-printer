@@ -54,6 +54,7 @@ struct Field {
   const char* unit;
   bool isBool;
   const char* (*optName)(int);  // Auswahlliste, sonst nullptr
+  bool isText;                  // Textfeld (nur der Look-Name)
   int (*get)(const Settings&);
   void (*set)(Settings&, int);
 };
@@ -63,40 +64,49 @@ static const char* dithName(int i) { return img::ditherName((img::Dither)i); }
 static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
+static const char* lookName(int i) { return settings::get().looks[i].name; }
+static Look& L(Settings& s) { return settings::look(s); }
+static const Look& L(const Settings& s) { return settings::look(s); }
 
+// Reihenfolge = Reihenfolge auf der Seite. Felder der Gruppe "Looks" gehören zum gewählten Look.
 static const Field kFields[] = {
-    {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName,
+    {"preset", "Aktiver Look", "Looks", 0, kLooks - 1, 1, 0, "", false, lookName, false,
+     [](const Settings& s) { return (int)s.preset; }, [](Settings& s, int v) { s.preset = (uint8_t)v; }},
+    {"name", "Name", "Looks", 0, 0, 0, 0, "", false, nullptr, true, nullptr, nullptr},
+    {"dither", "Raster", "Looks", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName, false,
+     [](const Settings& s) { return (int)L(s).dither; }, [](Settings& s, int v) { L(s).dither = (img::Dither)v; }},
+    {"brightness", "Helligkeit", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
+     [](const Settings& s) { return (int)L(s).brightness; }, [](Settings& s, int v) { L(s).brightness = (int8_t)v; }},
+    {"contrast", "Kontrast", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
+     [](const Settings& s) { return (int)L(s).contrast; }, [](Settings& s, int v) { L(s).contrast = (int8_t)v; }},
+    {"gamma", "Gamma", "Looks", 5, 25, 1, 10, "", false, nullptr, false,
+     [](const Settings& s) { return (int)L(s).gamma10; }, [](Settings& s, int v) { L(s).gamma10 = (uint8_t)v; }},
+    {"sharpen", "Schärfe", "Looks", 0, 3, 1, 0, "", false, nullptr, false,
+     [](const Settings& s) { return (int)L(s).sharpen; }, [](Settings& s, int v) { L(s).sharpen = (uint8_t)v; }},
+    {"autolevel", "Auto-Kontrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
+     [](const Settings& s) { return (int)L(s).autoLevel; }, [](Settings& s, int v) { L(s).autoLevel = v != 0; }},
+
+    {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
-    {"dither", "Raster", "Bild", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName,
-     [](const Settings& s) { return (int)s.dither; }, [](Settings& s, int v) { s.dither = (img::Dither)v; }},
-    {"brightness", "Helligkeit", "Bild", -5, 5, 1, 0, "", false, nullptr,
-     [](const Settings& s) { return (int)s.brightness; }, [](Settings& s, int v) { s.brightness = (int8_t)v; }},
-    {"contrast", "Kontrast", "Bild", -5, 5, 1, 0, "", false, nullptr,
-     [](const Settings& s) { return (int)s.contrast; }, [](Settings& s, int v) { s.contrast = (int8_t)v; }},
-    {"gamma", "Gamma", "Bild", 5, 25, 1, 10, "", false, nullptr,
-     [](const Settings& s) { return (int)s.gamma10; }, [](Settings& s, int v) { s.gamma10 = (uint8_t)v; }},
-    {"sharpen", "Schärfe", "Bild", 0, 3, 1, 0, "", false, nullptr,
-     [](const Settings& s) { return (int)s.sharpen; }, [](Settings& s, int v) { s.sharpen = (uint8_t)v; }},
-    {"autolevel", "Auto-Kontrast", "Bild", 0, 1, 1, 0, "", true, nullptr,
-     [](const Settings& s) { return (int)s.autoLevel; }, [](Settings& s, int v) { s.autoLevel = v != 0; }},
-    {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr,
+    {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.mirror; }, [](Settings& s, int v) { s.mirror = v != 0; }},
-    {"flip", "Kopfüber", "Bild", 0, 1, 1, 0, "", true, nullptr,
+    {"flip", "Kopfüber", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.flip; }, [](Settings& s, int v) { s.flip = v != 0; }},
 
-    {"density", "Druckdichte", "Druck", 1, 5, 1, 0, "", false, nullptr,
+    {"density", "Druckdichte", "Druck", 1, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.density; }, [](Settings& s, int v) { s.density = (uint8_t)v; }},
-    {"speed", "Drucktempo", "Druck", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName,
+    {"speed", "Drucktempo", "Druck", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName, false,
      [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
-    {"feed", "Vorschub", "Druck", 0, 240, 20, 0, " px", false, nullptr,
+    {"feed", "Vorschub", "Druck", 0, 240, 20, 0, " px", false, nullptr, false,
      [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
 
-    {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName,
+    {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
-    {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr,
+    {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
     {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
-     [](const Settings& s) { return (int)s.protocol; }, [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
+     false, [](const Settings& s) { return (int)s.protocol; },
+     [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
 };
 
 // ------------------------------------------------------------------ JSON ----
@@ -149,6 +159,12 @@ static String stateJson() {
     jsonStr(o, f.label);
     o += ",\"g\":";
     jsonStr(o, f.group);
+    if (f.isText) {
+      o += ",\"t\":1,\"v\":";
+      jsonStr(o, settings::look(s).name);
+      o += '}';
+      continue;
+    }
     o += ",\"min\":" + String(f.min) + ",\"max\":" + String(f.max) + ",\"s\":" + String(f.step);
     if (f.div) o += ",\"d\":" + String(f.div);
     if (f.unit[0]) {
@@ -190,7 +206,8 @@ static void hSet() {
   for (const Field& f : kFields) {
     if (k != f.key) continue;
     Settings& s = settings::get();
-    f.set(s, std::max<int>(f.min, std::min<int>(f.max, v)));
+    if (f.isText) settings::setLookName(settings::look(s), g_srv->arg("s").c_str());
+    else f.set(s, std::max<int>(f.min, std::min<int>(f.max, v)));
     settings::markDirty();
     break;
   }

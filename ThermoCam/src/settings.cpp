@@ -85,16 +85,37 @@ const char* protoName(ProtoChoice p) {
   }
 }
 
+void setLookName(Look& l, const char* name) {
+  while (*name == ' ') ++name;
+  // Nur vollständige UTF-8-Zeichen übernehmen, die in den Puffer passen
+  size_t out = 0, i = 0;
+  while ((unsigned char)name[i] >= 0x20) {
+    const unsigned char c = (unsigned char)name[i];
+    size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+    if (!len) break;  // ungültiges Zeichen
+    for (size_t k = 1; k < len; ++k)
+      if (((unsigned char)name[i + k] & 0xC0) != 0x80) len = 0;
+    if (!len || out + len > sizeof(l.name) - 1) break;
+    memcpy(l.name + out, name + i, len);
+    out += len;
+    i += len;
+  }
+  while (out > 0 && l.name[out - 1] == ' ') --out;
+  l.name[out] = 0;
+  if (!out) snprintf(l.name, sizeof l.name, "Look");
+}
+
 img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi) {
+  const Look& l = look(s);
   img::ProcParams p;
-  p.tone.brightness = s.brightness;
-  p.tone.contrast = s.contrast;
-  p.tone.gamma10 = s.gamma10;
-  p.tone.autoLevel = s.autoLevel;
+  p.tone.brightness = l.brightness;
+  p.tone.contrast = l.contrast;
+  p.tone.gamma10 = l.gamma10;
+  p.tone.autoLevel = l.autoLevel;
   p.tone.lo = lo;
   p.tone.hi = hi;
-  p.sharpen = s.sharpen;
-  p.dither = s.dither;
+  p.sharpen = l.sharpen;
+  p.dither = l.dither;
   return p;
 }
 

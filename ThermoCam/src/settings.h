@@ -11,15 +11,28 @@ enum class ProtoChoice : uint8_t { Auto = 0, V5G, V5X, COUNT };
 // Motortempo beim Drucken. Langsamer = mehr Zugkraft (dickes/Sticker-Papier)
 enum class Speed : uint8_t { Fast = 0, Normal, Slow, COUNT };
 
+// Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
+// Drei Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
+struct Look {
+  char name[16];
+  img::Dither dither;
+  int8_t brightness;  // -5..5
+  int8_t contrast;    // -5..5
+  uint8_t gamma10;    // 5..25
+  uint8_t sharpen;    // 0..3
+  bool autoLevel;
+};
+constexpr int kLooks = 3;
+
 struct Settings {
-  uint8_t version = 4;
+  uint8_t version = 5;
   Format format = Format::Portrait;
-  img::Dither dither = img::Dither::Atkinson;
-  int8_t brightness = 0;   // -5..5
-  int8_t contrast = 1;     // -5..5
-  uint8_t gamma10 = 12;    // 5..25
-  uint8_t sharpen = 1;     // 0..3
-  bool autoLevel = true;
+  Look looks[kLooks] = {
+      {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
+      {"Knackig", img::Dither::Atkinson, 0, 3, 11, 2, true},
+      {"Retro", img::Dither::Bayer, 1, 0, 13, 0, true},
+  };
+  uint8_t preset = 0;      // aktiver Look
   uint8_t density = 3;     // 1..5
   uint8_t feedRows = 80;   // leere Zeilen nach dem Bild (zum Abreißen)
   Speed speed = Speed::Normal;
@@ -35,6 +48,9 @@ struct Settings {
 
 namespace settings {
 Settings& get();
+inline Look& look(Settings& s) { return s.looks[s.preset % kLooks]; }
+inline const Look& look(const Settings& s) { return s.looks[s.preset % kLooks]; }
+void setLookName(Look& l, const char* name);  // kürzt UTF-8-sicher
 void load();
 void save();          // sofort speichern
 void markDirty();     // verzögert speichern (Flash schonen)

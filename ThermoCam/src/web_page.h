@@ -24,6 +24,9 @@ h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.09em;
 .row:last-child{border-bottom:0}
 .lab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
 .val{color:var(--acc);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=text]{width:100%;background:#2a2b30;border:1px solid var(--line);border-radius:10px;color:var(--text);
+font:inherit;padding:10px 12px;outline:none}
+input[type=text]:focus{border-color:var(--acc)}
 input[type=range]{width:100%;accent-color:var(--acc);height:30px;margin:0}
 .seg{display:flex;flex-wrap:wrap;background:#2a2b30;border-radius:10px;padding:3px;gap:3px}
 .seg button{flex:1 1 auto;min-width:60px;border:0;background:transparent;color:var(--text);padding:9px 6px;
@@ -108,16 +111,23 @@ function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return
 function build(fields){
   const root=$('#set');let card=null,grp='';
   for(const f of fields){
-    if(f.g!==grp){grp=f.g;root.append(el('<h2>'+grp+'</h2>'));card=el('<div class="card"></div>');root.append(card)}
+    if(f.g!==grp){grp=f.g;root.append(el('<h2>'+grp+'</h2>'));card=el('<div class="card"></div>');root.append(card);
+      if(grp==='Looks')card.append(el('<div class="hint" style="padding-top:12px">Drei Looks für den schnellen Wechsel an der Kamera mit den Pfeiltasten&nbsp;‹&nbsp;›. Alle Regler in diesem Block gehören zum gewählten Look.</div>'))}
     const r=el('<div class="row"></div>');card.append(r);let c;
-    if(f.b){
+    if(f.t){
+      r.append(el('<div class="lab"><span>'+f.l+'</span></div>'));
+      const i=el('<input type="text" maxlength="15" autocomplete="off">');r.append(i);
+      const go=()=>{if(i.value.trim()&&i.value!==c.v)sendText(f,i.value.trim())};
+      i.onchange=go;i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+      c={set(v){if(document.activeElement!==i)i.value=v}};
+    }else if(f.b){
       r.append(el('<div class="tog"><span>'+f.l+'</span><button class="sw"></button></div>'));
       const b=r.querySelector('.sw');b.onclick=()=>send(f,c.v?0:1);
       c={set(v){b.classList.toggle('on',!!v)}};
     }else if(f.o){
       r.append(el('<div class="lab"><span>'+f.l+'</span></div>'));const s=el('<div class="seg"></div>');r.append(s);
       const bs=f.o.map((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>send(f,i);s.append(b);return b});
-      c={set(v){bs.forEach((b,i)=>b.classList.toggle('on',i==v))}};
+      c={set(v){bs.forEach((b,i)=>b.classList.toggle('on',i==v))},opts(o){bs.forEach((b,i)=>b.textContent=o[i])},oj:JSON.stringify(f.o)};
     }else{
       r.append(el('<div class="lab"><span>'+f.l+'</span><span class="val"></span></div>'));
       const i=el('<input type="range" min="'+f.min+'" max="'+f.max+'" step="'+(f.s||1)+'">');r.append(i);
@@ -128,12 +138,16 @@ function build(fields){
     c.f=f;ctl[f.k]=c;
   }
 }
+async function sendText(f,v){ctl[f.k].v=v;
+  try{show(await api('/api/set?k='+f.k+'&s='+encodeURIComponent(v)))}catch(e){}}
 async function send(f,v){const c=ctl[f.k];c.v=v;c.set(v);
   try{show(await api('/api/set?k='+f.k+'&v='+v))}catch(e){}}
 const COL={Bereit:'var(--ok)',Druckt:'var(--blue)'};
 function show(s){
   if(!built){build(s.f);built=true}
-  for(const f of s.f){const c=ctl[f.k];if(c&&c.v!==f.v){c.v=f.v;c.set(f.v)}}
+  for(const f of s.f){const c=ctl[f.k];if(!c)continue;
+    if(c.v!==f.v){c.v=f.v;c.set(f.v)}
+    if(f.o&&c.opts){const j=JSON.stringify(f.o);if(j!==c.oj){c.oj=j;c.opts(f.o)}}}
   const p=s.p;let t=p.st;if(p.name)t+=' · '+p.name+(p.fam?' ('+p.fam+')':'');
   if(p.st==='Druckt'&&p.pr>=0)t+=' · '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' in Warteschlange';if(p.bat>=0)t+=' · Akku '+p.bat+'%';
   $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
