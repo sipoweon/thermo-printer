@@ -71,7 +71,6 @@ constexpr int JOB_QUEUE_LEN = 4;  // so viele Fotos können auf den Druck warten
 constexpr int PREVIEW_Y = 0;
 constexpr int PREVIEW_H = LCD_H;
 constexpr int PREVIEW_W = LCD_W;
-constexpr int TOP_ZONE = 26;     // Touch-Zone oben (Drucker / Format)
-constexpr int BOTTOM_ZONE = 44;  // Touch-Zone unten (Looks, Einstellungen, nochmal)
+
 
 }  // namespace cfg

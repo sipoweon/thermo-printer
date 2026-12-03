@@ -5,7 +5,8 @@
 
 #include "imaging.h"
 
-enum class Format : uint8_t { Portrait = 0, Square, Landscape, LandscapeBig, COUNT };
+// Screen = Seitenverhältnis des Displays (Vollbild-Sucher = Druck), 384 x 454
+enum class Format : uint8_t { Portrait = 0, Square, Landscape, LandscapeBig, Screen, COUNT };
 enum class Light : uint8_t { Off = 0, Flash, On, COUNT };
 enum class ProtoChoice : uint8_t { Auto = 0, V5G, V5X, COUNT };
 // Motortempo beim Drucken. Langsamer = mehr Zugkraft (dickes/Sticker-Papier)
@@ -25,8 +26,8 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 5;
-  Format format = Format::Portrait;
+  uint8_t version = 6;
+  Format format = Format::Screen;
   Look looks[kLooks] = {
       {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
       {"Knackig", img::Dither::Atkinson, 0, 3, 11, 2, true},

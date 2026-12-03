@@ -19,13 +19,13 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 ## Funktionen
 
 - **Vorschau zeigt, was gedruckt wird:** Live-Bild wird mit derselben Pipeline wie der Druck
-  gerastert und in Papier-/Tintenfarben angezeigt. Antippen der Vorschau schaltet eine
-  **1:1-Lupe** ein (jedes Display-Pixel = ein Druckpunkt).
+  gerastert und in Papier-/Tintenfarben angezeigt – im Vollbild, Bedienelemente lassen sich
+  ausblenden.
 - **Schnelles Auslösen:** Das Foto ist das gerade angezeigte Kamerabild (keine Umschaltung
   der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
   arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
   zweiten Kern, die Vorschau ruckelt dabei nicht.
-- **Druckformate:** Hoch 3:4 (384×512), Quadrat (384×384), Quer 4:3 (384×288),
+- **Druckformate:** Vollbild wie das Display (384×454, Standard), Hoch 3:4 (384×512), Quadrat (384×384), Quer 4:3 (384×288),
   Quer groß (Querformat gedreht über die volle Papierlänge, 384×512).
 - **Rasterverfahren:** Atkinson (Standard, kontrastreich), Floyd-Steinberg, Bayer, Schwelle.
 - **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
@@ -39,34 +39,35 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 
 ## Bedienung
 
-Die Vorschau füllt das ganze Display. Der Bereich, der gedruckt wird, ist hell; was
-außerhalb liegt, ist abgedunkelt. Die Bedienelemente liegen als kleine Inseln darüber:
+Die Vorschau füllt das ganze Display, und im Format **Vollbild** (Standard) wird genau
+dieser Ausschnitt gedruckt (384 × 454 Punkte, gleiches Seitenverhältnis wie das Display).
+Bei anderen Formaten ist der Bereich außerhalb des Drucks abgedunkelt. Die Bedienelemente
+sind groß und halten Abstand zu den runden Display-Ecken:
 
 ```
- ● MX06                     Hoch 3:4
- ┌─────────────────────────────────┐
- │                                 │
- │           Live-Vorschau         │
- │                                 │
- └─────────────────────────────────┘
- ‹   [QR]     ••• Natürlich    [↻]   ›
+   [☰]        ● MX06        [↻]
+
+                Vollbild
+
+   [‹]     ••• Natürlich     [›]
 ```
 
 | Aktion | Wirkung |
 |---|---|
 | **AI-Taste** (GPIO0) | Foto aufnehmen und drucken |
-| **‹ / ›** (untere Ecken) | vorheriger / nächster **Look** |
-| Look-Anzeige unten antippen | nächster Look |
-| **QR-Knopf** (neben ‹) | Einstellungen: QR-Code fürs Handy, von dort auch ins Gerätemenü |
-| **↻** (neben ›) | letztes Foto erneut drucken |
-| Wischen links/rechts über die Vorschau | Look wechseln |
+| Vorschau antippen | Bedienelemente aus-/einblenden |
+| **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
+| **☰** oben links | Menü (erster Eintrag: „Am Handy einstellen" mit QR-Code) |
+| **↻** oben rechts | letztes Foto erneut drucken |
+| Status oben in der Mitte | Drucker suchen / wählen |
+| Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Helligkeit des aktuellen Looks +/− |
-| Vorschau antippen | 1:1-Lupe an/aus |
-| oben links antippen | Drucker suchen / wählen |
-| oben rechts antippen | Format wechseln |
 
-Oben links: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; oben rechts
-Format, „WLAN" (wenn an), Warteschlange (⧗) und Akkustand (nur V5X-Drucker melden ihn).
+Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
+Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
+
+**Menü:** große Zeilen, mit dem Finger scrollen. Werte (Helligkeit, Raster, …) öffnen
+eine eigene Seite mit großen **−** / **+**-Tasten; Schalter (An/Aus) wechseln direkt.
 
 ### Looks
 
@@ -78,8 +79,7 @@ ohne Handy mit ‹ › zwischen den drei Looks.
 
 ### Einstellen am Handy
 
-1. **QR-Knopf** unten links (oder Menü → **Am Handy einstellen …**) – das Display zeigt
-   einen QR-Code.
+1. **☰** → **Am Handy einstellen** – das Display zeigt einen QR-Code.
 2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
 3. Die Einstellungsseite öffnet sich von selbst (wie ein Hotel-WLAN-Login). Falls nicht:
    Das Display zeigt dann einen zweiten QR-Code für `http://192.168.4.1`.
@@ -89,7 +89,7 @@ ohne Handy mit ‹ › zwischen den drei Looks.
 Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
 später also wieder von selbst. Das WLAN schaltet sich ab über „WLAN beenden" (Handy),
 „WLAN aus" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
-„WLAN" oben rechts und der QR-Knopf leuchtet orange. WLAN und Bluetooth teilen sich die Antenne – Drucke können
+das ☰-Symbol orange. WLAN und Bluetooth teilen sich die Antenne – Drucke können
 währenddessen etwas länger dauern.
 
 **Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
@@ -185,7 +185,7 @@ die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft
    eine Verbindung an).
 2. ThermoCam starten. Sie sucht automatisch nach Druckern, die den Dienst `0xAE30/0xAF30`
    anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
-   Wird nichts gefunden: oben links antippen → Liste aller BLE-Geräte → Drucker
+   Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
 3. **Menü → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
    Druckdichte und Gamma einstellen.

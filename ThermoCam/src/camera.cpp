@@ -64,6 +64,7 @@ void printSize(Format f, int& w, int& h) {
     case Format::Square: h = w; break;                // 384 x 384
     case Format::Landscape: h = w * 3 / 4; break;     // 384 x 288
     case Format::LandscapeBig: h = w * 4 / 3; break;  // 512 x 384, gedreht gedruckt
+    case Format::Screen: h = w * cfg::LCD_H / cfg::LCD_W; break;  // 384 x 454 wie das Display
     default: h = w; break;
   }
 }
@@ -76,6 +77,10 @@ img::Rect cropFor(Format f, int fw, int fh) {
     }
     case Format::Square:
       return {(fw - fh) / 2, 0, fh, fh};
+    case Format::Screen: {  // Display-Seitenverhältnis aus der Mitte
+      const int w = fh * cfg::LCD_W / cfg::LCD_H;
+      return {(fw - w) / 2, 0, w, fh};
+    }
     case Format::Landscape:
     case Format::LandscapeBig:
     default:

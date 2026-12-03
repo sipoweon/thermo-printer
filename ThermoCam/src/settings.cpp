@@ -18,6 +18,10 @@ void load() {
   Settings tmp;
   if (p.getBytesLength("s") == sizeof(Settings)) {
     p.getBytes("s", &tmp, sizeof(Settings));
+    if (tmp.version == 5) {  // gleiche Struktur: Looks behalten, Format auf Vollbild
+      tmp.version = Settings().version;
+      tmp.format = Format::Screen;
+    }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
   p.end();
@@ -46,6 +50,7 @@ const char* formatName(Format f) {
     case Format::Square: return "Quadrat";
     case Format::Landscape: return "Quer 4:3";
     case Format::LandscapeBig: return "Quer gross";
+    case Format::Screen: return "Vollbild";
     default: return "?";
   }
 }
