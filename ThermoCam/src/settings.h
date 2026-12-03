@@ -48,6 +48,7 @@ struct Settings {
   uint8_t printerAddrType = 0;
   char printerName[24] = "";
   SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
+  bool fastCam = false;          // Kameratakt 20 statt 10 MHz: mehr Bilder/s in der Vorschau
 };
 
 namespace settings {

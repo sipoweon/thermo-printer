@@ -30,7 +30,7 @@ void setup() {
   lcd.drawString("ThermoCam", lcd.width() / 2, lcd.height() / 2);
   board::setBacklight(settings::get().lcdLevel);
 
-  const bool camOk = cam::begin();
+  const bool camOk = cam::begin(settings::get().fastCam);
   printer::begin();
   web::begin();
   ui::begin(camOk);

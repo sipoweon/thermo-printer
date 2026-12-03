@@ -324,7 +324,10 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
   unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
-- **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
+- **Wenig Bilder/s in der Vorschau:** Menü → Kamera → **Schnelle Vorschau** (Kameratakt
+  20 statt 10 MHz, etwa doppelt so viele Bilder/s). Zeigt das Bild damit Streifen oder
+  Aussetzer, wieder ausschalten. Bei wenig Licht wird jede Kamera langsamer (längere
+  Belichtung). Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt.
 
 ## Projektstruktur
 

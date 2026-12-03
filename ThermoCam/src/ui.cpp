@@ -456,6 +456,8 @@ static void buildMenu() {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
        }},
+      {Kind::Toggle, "Schnelle Vorschau", [] { return onOff(S().fastCam); },
+       [](int) { S().fastCam = !S().fastCam; }},  // Kamera startet in serviceWeb() neu
 
       header("SD-KARTE"),
       {Kind::Value, "Speichern", [] { return String(settings::sdSaveName(S().sdSave)); },
@@ -777,6 +779,14 @@ static void serviceWeb() {
   if (sdAt != lastSdMsg) {
     lastSdMsg = sdAt;
     if (sdMsg[0]) toast("%s", sdMsg);
+  }
+  // Kameratakt geändert (Menü oder Handy): Kamera neu starten. Hier wird gerade kein
+  // Kamerabild gehalten.
+  static bool lastFast = settings::get().fastCam;
+  if (settings::get().fastCam != lastFast) {
+    lastFast = settings::get().fastCam;
+    g_cameraOk = cam::restart(lastFast);
+    toast(g_cameraOk ? (lastFast ? "Kamera: 20 MHz" : "Kamera: 10 MHz") : "Kamera-Fehler");
   }
   // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
   static uint8_t lastLcd = 0;
@@ -1126,8 +1136,9 @@ void loop() {
       if (g_tN) {  // wo die Zeit pro Bild bleibt (ms)
         const float n = g_tN * 1000.0f;
         Serial.printf("[ui] pro Bild: Kamera warten %.1f | Bild berechnen %.1f | Display %.1f ms "
-                      "(%s)\n",
-                      g_tWait / n, g_tProc / n, g_tPush / n, g_helper ? "2 Kerne" : "1 Kern");
+                      "(%s, %d MHz)\n",
+                      g_tWait / n, g_tProc / n, g_tPush / n,
+                      g_helper ? "2 Kerne" : "1 Kern", settings::get().fastCam ? 20 : 10);
         g_tWait = g_tProc = g_tPush = g_tN = 0;
       }
     }

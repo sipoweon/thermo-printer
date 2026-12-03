@@ -6,7 +6,7 @@
 
 namespace cam {
 
-bool begin() {
+bool begin(bool fast) {
   camera_config_t c = {};
   c.pin_pwdn = -1;
   c.pin_reset = -1;
@@ -24,7 +24,7 @@ bool begin() {
   c.pin_vsync = cfg::CAM_PIN_VSYNC;
   c.pin_href = cfg::CAM_PIN_HREF;
   c.pin_pclk = cfg::CAM_PIN_PCLK;
-  c.xclk_freq_hz = cfg::CAM_XCLK_HZ;
+  c.xclk_freq_hz = fast ? cfg::CAM_XCLK_FAST_HZ : cfg::CAM_XCLK_HZ;
   c.ledc_timer = LEDC_TIMER_0;
   c.ledc_channel = LEDC_CHANNEL_0;
   c.pixel_format = PIXFORMAT_RGB565;
@@ -41,7 +41,7 @@ bool begin() {
   }
   sensor_t* s = esp_camera_sensor_get();
   if (s) {
-    Serial.printf("[cam] Sensor PID 0x%x\n", s->id.PID);
+    Serial.printf("[cam] Sensor PID 0x%x, Takt %d MHz\n", s->id.PID, c.xclk_freq_hz / 1000000);
     // Automatik an – Tonwert/Kontrast machen wir selbst für den Thermodruck
     if (s->set_whitebal) s->set_whitebal(s, 1);
     if (s->set_exposure_ctrl) s->set_exposure_ctrl(s, 1);
@@ -49,6 +49,11 @@ bool begin() {
     if (s->set_aec2) s->set_aec2(s, 1);
   }
   return true;
+}
+
+bool restart(bool fast) {
+  esp_camera_deinit();
+  return begin(fast);
 }
 
 camera_fb_t* grab() { return esp_camera_fb_get(); }

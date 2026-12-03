@@ -109,6 +109,8 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
+    {"fastcam", "Schnelle Vorschau (20 MHz)", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
+     [](const Settings& s) { return (int)s.fastCam; }, [](Settings& s, int v) { s.fastCam = v != 0; }},
     {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },
      [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
