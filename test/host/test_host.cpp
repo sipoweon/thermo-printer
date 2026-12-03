@@ -169,7 +169,39 @@ int main() {
       if ((img::Dither)m == img::Dither::Threshold) expectTrue(name, black == 0);  // 128 -> weiß
       else expectTrue(name, fabsf(cov - 0.5f) < 0.06f);
     }
-    // Weiß bleibt weiß, Schwarz bleibt schwarz
+    // Alle Verfahren: Weiß bleibt weiß, Schwarz bleibt schwarz, heller = weniger Schwarz
+    for (int m = 0; m < (int)img::Dither::COUNT; ++m) {
+      const char* dn = img::ditherName((img::Dither)m);
+      char name[64];
+      memset(g, 255, sizeof g);
+      img::dither(g, W, H, (img::Dither)m, g);
+      int b = 0;
+      for (int i = 0; i < W * H; ++i) b += g[i];
+      snprintf(name, sizeof name, "%s: weiß bleibt weiß", dn);
+      expectTrue(name, b == 0);
+      memset(g, 0, sizeof g);
+      img::dither(g, W, H, (img::Dither)m, g);
+      b = 0;
+      for (int i = 0; i < W * H; ++i) b += g[i];
+      snprintf(name, sizeof name, "%s: schwarz bleibt schwarz", dn);
+      expectTrue(name, b == W * H);
+      if ((img::Dither)m == img::Dither::Threshold) continue;
+      int prev = W * H + 1;
+      bool mono = true;
+      for (int v = 16; v < 256; v += 32) {
+        memset(g, v, sizeof g);
+        img::dither(g, W, H, (img::Dither)m, g);
+        int c = 0;
+        for (int i = 0; i < W * H; ++i) c += g[i];
+        const float want = 1.0f - v / 255.0f, got = (float)c / (W * H);
+        // Atkinson verteilt absichtlich nur 6/8 des Fehlers (kräftiger, Lichter/Tiefen kippen)
+        const float tol = (img::Dither)m == img::Dither::Atkinson ? 0.25f : 0.07f;
+        if (c > prev || fabsf(got - want) > tol) mono = false;
+        prev = c;
+      }
+      snprintf(name, sizeof name, "%s: Grauwerte stimmen und steigen", dn);
+      expectTrue(name, mono);
+    }
     memset(g, 255, sizeof g);
     img::dither(g, W, H, img::Dither::Atkinson, g);
     int s = 0;
@@ -250,9 +282,8 @@ int main() {
     };
     std::vector<uint8_t> scratch(img::previewScratchSize(DW));
     std::vector<uint8_t> scratch2(img::previewScratchSize(DW));
-    const img::Dither modes[] = {img::Dither::Atkinson, img::Dither::FloydSteinberg,
-                                 img::Dither::Bayer, img::Dither::Threshold};
-    for (const img::Dither mode : modes)
+    for (int mi = 0; mi < (int)img::Dither::COUNT; ++mi)
+      for (const img::Dither mode : {(img::Dither)mi})
       for (int sharp = 0; sharp <= 3; sharp += 3)
         for (int mf = 0; mf < 4; ++mf) {
           const bool mirror = mf & 1, flip = mf & 2;
@@ -298,7 +329,8 @@ int main() {
             }
           snprintf(name, sizeof name, "split brightness (dither %d): max %d/64 per block", (int)mode, worst);
           expectTrue(name, worst <= 12);
-          if (mode == img::Dither::Bayer || mode == img::Dither::Threshold)
+          if (mode == img::Dither::Bayer || mode == img::Dither::Threshold ||
+              mode == img::Dither::BlueNoise || mode == img::Dither::Halftone)
             expectTrue("split exact (ordered)", diff == 0);
         }
   }

@@ -32,12 +32,13 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 11;
+  uint8_t version = 12;
   Format format = Format::Screen;
   Look looks[kLooks] = {
-      {"Preset 1", img::Dither::Atkinson, 0, 1, 12, 1, true},
-      {"Preset 2", img::Dither::Atkinson, 0, 3, 11, 2, true},
-      {"Preset 3", img::Dither::Bayer, 1, 0, 13, 0, true},
+      // Namen = Rasterverfahren; wechselt das Raster, wandert der Name mit (setDither)
+      {"Atkinson", img::Dither::Atkinson, 0, 1, 12, 1, true},
+      {"Blue Noise", img::Dither::BlueNoise, 0, 3, 11, 2, true},
+      {"Halbton", img::Dither::Halftone, 1, 0, 13, 0, true},
   };
   uint8_t preset = 0;      // aktiver Look
   uint8_t density = 3;     // 1..5
@@ -68,6 +69,9 @@ Settings& get();
 inline Look& look(Settings& s) { return s.looks[s.preset % kLooks]; }
 inline const Look& look(const Settings& s) { return s.looks[s.preset % kLooks]; }
 void setLookName(Look& l, const char* name);  // kürzt UTF-8-sicher
+// Raster setzen. Heißt der Look noch wie sein Raster (nicht selbst benannt), heißt er danach
+// wie das neue Raster.
+void setDither(Look& l, img::Dither d);
 // Bildeinstellungen des Looks auf Werkswerte (Raster, Helligkeit, Kontrast, ...). Name bleibt.
 void resetLook(Settings& s, int index);
 void load();

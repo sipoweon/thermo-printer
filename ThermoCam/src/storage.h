@@ -4,7 +4,6 @@
 //   /ThermoCam/IMG_0001_druck.bmp  genau das gedruckte Schwarzweißbild (1 Bit, 203 dpi)
 #pragma once
 
-#include <stddef.h>
 #include <stdint.h>
 
 #include "imaging.h"
@@ -28,15 +27,6 @@ bool accepting();
 // Rechner aufrecht stehen. Der Druck selbst bleibt, wie er ist.
 bool queuePhoto(uint8_t* rgb565, int w, int h, uint8_t* gray, int gw, int gh,
                 const img::ProcParams& print, uint8_t turns = 0);
-
-// Fotos für die Handy-Seite (nur aus dem Web-Task). Liefert die Bildnummern der JPGs,
-// neueste zuerst; Bit 15 gesetzt = es gibt auch das Druckbild (BMP).
-int listPhotos(uint16_t* out, int max);
-// Datei lesen: nullptr = nicht vorhanden / keine Karte. Lesen in Häppchen (Display-Sperre
-// nur je Häppchen), danach closePhoto().
-void* openPhoto(int nr, bool print, size_t& size);
-size_t readPhoto(void* h, uint8_t* buf, size_t len);
-void closePhoto(void* h);
 
 // Letzte Meldung (z. B. Fehler) für einen Hinweis auf dem Display
 const char* message(uint32_t& at);

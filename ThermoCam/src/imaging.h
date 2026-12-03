@@ -9,7 +9,18 @@
 
 namespace img {
 
-enum class Dither : uint8_t { Atkinson = 0, FloydSteinberg, Bayer, Threshold, COUNT };
+// Reihenfolge nicht ändern (steht so in den gespeicherten Einstellungen), Neues hinten an
+enum class Dither : uint8_t {
+  Atkinson = 0,
+  FloydSteinberg,
+  Bayer,
+  Threshold,
+  Stucki,      // Fehlerverteilung auf 12 Nachbarn: weich, wenig Würmer
+  SierraLite,  // sehr schnelle Fehlerverteilung (3 Nachbarn)
+  BlueNoise,   // Schwellenmatrix ohne Muster (Void-and-Cluster)
+  Halftone,    // runde Punkte wie im Zeitungsdruck (45°)
+  COUNT
+};
 const char* ditherName(Dither d);
 
 struct Rect {

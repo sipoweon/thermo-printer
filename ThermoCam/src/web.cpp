@@ -82,7 +82,7 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.preset; }, [](Settings& s, int v) { s.preset = (uint8_t)v; }},
     {"name", "Name", "Looks", 0, 0, 0, 0, "", false, nullptr, true, nullptr, nullptr},
     {"dither", "Raster", "Looks", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName, false,
-     [](const Settings& s) { return (int)L(s).dither; }, [](Settings& s, int v) { L(s).dither = (img::Dither)v; }},
+     [](const Settings& s) { return (int)L(s).dither; }, [](Settings& s, int v) { settings::setDither(L(s), (img::Dither)v); }},
     {"brightness", "Helligkeit", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).brightness; }, [](Settings& s, int v) { L(s).brightness = (int8_t)v; }},
     {"contrast", "Kontrast", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
@@ -301,53 +301,6 @@ static void hChoose() {
   sendJson("{\"ok\":1}");
 }
 
-// ------------------------------------------------- Fotos von der SD-Karte ----
-static void hPhotos() {
-  static uint16_t nums[1000];
-  const int n = storage::listPhotos(nums, 1000);
-  String o = "{\"sd\":";
-  jsonStr(o, storage::stateText());
-  o += ",\"ok\":";
-  o += storage::state() == storage::State::Ready ? "1" : "0";
-  o += ",\"n\":[";
-  for (int i = 0; i < n; ++i) {
-    if (i) o += ',';
-    // Druckbild vorhanden -> negative Nummer
-    o += String((nums[i] & 0x8000) ? -(int)(nums[i] & 0x7FFF) : (int)nums[i]);
-  }
-  o += "]}";
-  sendJson(o);
-}
-
-static void hPhoto() {
-  const int nr = g_srv->arg("n").toInt();
-  const bool print = g_srv->arg("p") == "1";
-  size_t size = 0;
-  void* h = storage::openPhoto(nr, print, size);
-  if (!h) {
-    g_srv->send(404, "text/plain", "nicht gefunden");
-    return;
-  }
-  char name[32];
-  snprintf(name, sizeof name, print ? "IMG_%04d_druck.bmp" : "IMG_%04d.jpg", nr);
-  String disp = g_srv->arg("dl") == "1" ? "attachment" : "inline";
-  disp += "; filename=\"";
-  disp += name;
-  disp += '"';
-  g_srv->sendHeader("Content-Disposition", disp);
-  g_srv->sendHeader("Cache-Control", "private, max-age=300");
-  g_srv->setContentLength(size);
-  g_srv->send(200, print ? "image/bmp" : "image/jpeg", "");
-  static uint8_t buf[4096];  // nur Web-Task
-  WiFiClient c = g_srv->client();
-  for (size_t left = size; left > 0;) {
-    const size_t n = storage::readPhoto(h, buf, std::min(sizeof buf, left));
-    if (!n || c.write(buf, n) != n) break;
-    left -= n;
-  }
-  storage::closePhoto(h);
-}
-
 static void freeUpload() {
   free(g_upBuf);
   g_upBuf = nullptr;
@@ -495,10 +448,8 @@ static bool startNow() {
   g_srv->on("/api/printers", HTTP_GET, hPrinters);
   g_srv->on("/api/choose", HTTP_GET, hChoose);
   g_srv->on("/api/print", HTTP_POST, hUploadDone, hUploadChunk);
-  g_srv->on("/api/photos", HTTP_GET, hPhotos);
   g_srv->on("/manifest.json", HTTP_GET, hManifest);
   g_srv->on("/icon.png", HTTP_GET, hIcon);
-  g_srv->on("/photo", HTTP_GET, hPhoto);
   g_srv->onNotFound(hNotFound);
   g_srv->begin();
   Serial.printf("[web] WLAN \"%s\" aktiv, http://%s/  (intern frei %u KB)\n", g_ssid,

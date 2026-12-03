@@ -19,15 +19,17 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 ## Funktionen
 
 - **Vorschau zeigt, was gedruckt wird:** Live-Bild wird mit derselben Pipeline wie der Druck
-  gerastert und in Papier-/Tintenfarben angezeigt – im Vollbild, Bedienelemente lassen sich
-  ausblenden.
+  gerastert und in Papier-/Tintenfarben angezeigt – im Vollbild. Die Kamera startet ohne
+  Bedienelemente, ein Tipp blendet sie ein.
 - **Schnelles Auslösen:** Das Foto ist das gerade angezeigte Kamerabild (keine Umschaltung
   der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
   arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
   zweiten Kern, die Vorschau ruckelt dabei nicht.
 - **Druckformate:** Vollbild wie das Display (384×454, Standard), Hoch 3:4 (384×512), Quadrat (384×384), Quer 4:3 (384×288),
   Quer groß (Querformat gedreht über die volle Papierlänge, 384×512).
-- **Rasterverfahren:** Atkinson (Standard, kontrastreich), Floyd-Steinberg, Bayer, Schwelle.
+- **Acht Rasterverfahren:** Atkinson (kontrastreich), Floyd-Steinberg, Stucki (weich),
+  Sierra Lite (schnell), Blue Noise (gleichmäßig, ohne Muster), Halbton (runde Punkte wie im
+  Zeitungsdruck), Bayer (Kreuzraster), Schwelle (reines Schwarzweiß).
 - **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
@@ -40,8 +42,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
 - **Alle Fotos auf microSD:** jedes Foto farbig als JPG, auf Wunsch zusätzlich das gedruckte
-  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen. Über die
-  Handy-Seite lassen sich die Fotos ansehen und aufs Handy speichern.
+  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen.
 
 ## Bedienung
 
@@ -56,7 +57,7 @@ Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
    [☰]    ● MX06    [−][+]
                       +1        ← aktuelle Belichtungskorrektur (nur wenn nicht 0)
 
-   [‹]     ••• Preset 1      [›]
+   [‹]     ••• Atkinson      [›]
 ```
 
 Hochkant steht der Druckerstatus in der zweiten Zeile links.
@@ -66,7 +67,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
 | **AI-Taste** 2 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
 | **AI-Taste** im ausgeschalteten Zustand | einschalten |
-| Vorschau antippen | Bedienelemente aus-/einblenden |
+| Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
 | **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
@@ -126,14 +127,31 @@ Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **
 ### Looks
 
 Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
-Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Es gibt drei Looks (ab Werk
-„Preset 1", „Preset 2", „Preset 3"). Am Handy wählst du einen Look aus, gibst ihm einen Namen
-und stellst ihn ein – die Kamera zeigt die Wirkung dabei live. Unterwegs wechselst du dann
-ohne Handy mit ‹ › zwischen den drei Looks.
+Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Die Kamera hat drei Look-Plätze, ab
+Werk „Atkinson“, „Blue Noise“ und „Halbton“. Idee: Am Handy (Tab **Looks**) probierst du die
+acht Rasterverfahren durch und stellst sie ein – der Sucher zeigt die Wirkung live – und
+legst deine drei Favoriten auf die Plätze. Unterwegs wechselst du dann ohne Handy mit ‹ ›.
+
+Der Name eines Looks folgt seinem Raster: Wählst du für „Atkinson“ das Raster Stucki, heißt
+der Look danach „Stucki“. Sobald du selbst einen Namen vergibst, bleibt der.
+
+| Raster | Wirkung |
+|---|---|
+| Atkinson | kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
+| Floyd-Steinberg | genaue Grautöne, feines Korn, teils „Würmer“ in Flächen |
+| Stucki | Fehler auf 12 Nachbarn verteilt: weichste Verläufe, etwas weniger scharf |
+| Sierra Lite | sehr schnell, ähnlich Floyd-Steinberg, etwas gröber |
+| Blue Noise | gleichmäßiges Korn ohne Muster und Würmer, wie Filmkorn |
+| Halbton | runde Punkte im 45°-Raster (~29 lpi) wie im Zeitungsdruck – Retro |
+| Bayer | sichtbares Kreuzraster, sehr ruhig in Flächen |
+| Schwelle | nur Schwarz und Weiß, für Text und Grafik |
+
+Blue Noise und Halbton sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
+(`ThermoCam/src/dither_tables.h`).
 
 **Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → Look, dort zweimal
 tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
-Looks wieder auf die Werkswerte. Der Name bleibt.
+Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
 
 ### Einstellen am Handy
 
@@ -148,7 +166,7 @@ Looks wieder auf die Werkswerte. Der Name bleibt.
 Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
 **Kamera** (Drucker-Status, Look ‹ ›, Belichtung − / +, großer Auslöser, Nochmal / Vorschub /
 Testdruck), **Looks** (Look wählen, Name, Raster, Helligkeit, Kontrast, Gamma, Schärfe),
-**Fotos** (SD-Karte, Bild vom Handy drucken) und **Einstellungen** (Bild & Druck, Kamera,
+**Vom Handy** (Bild vom Handy drucken) und **Einstellungen** (Bild & Druck, Kamera,
 SD-Karte, Drucker, WLAN beenden, Ausschalten).
 
 **Vollbild:** Unter Android geht die Seite beim ersten Antippen in den Vollbildmodus.
@@ -184,13 +202,6 @@ Die Nummerierung zählt nach dem höchsten vorhandenen Bild weiter. Eine später
 Karte wird beim nächsten Foto (spätestens nach einer Minute) oder über **Karte prüfen**
 erkannt. Auf der Handy-Seite steht, wie viele Bilder auf der Karte sind und wie viel Platz
 frei ist. Bilder vom Handy werden nicht gespeichert (die hast du ja schon).
-
-**Fotos aufs Handy holen:** Auf der Handy-Seite unter „Fotos auf der SD-Karte“ →
-**Fotos anzeigen**. Die Vorschaubilder laden nacheinander, neueste zuerst. Ein Foto
-antippen → **Foto speichern** (JPG) bzw. **Druckbild speichern** (BMP, nur mit
-„Foto+Druck“). Am iPhone landet „Speichern“ unter *Dateien → Downloads*. Direkt in die
-Fotos-App: das große Bild lange drücken → „Zu Fotos hinzufügen“. Das klappt nur im
-richtigen Browser, nicht im Mini-Fenster (zweiten QR-Code nutzen).
 
 ## Bauen und Flashen
 
@@ -429,7 +440,9 @@ ThermoCam/
     ui.*            Vorschau, Menü, Druckerwahl, QR-Code-Bildschirm
     web.*           WLAN-Access-Point, Web-API (Core 0, nur bei Bedarf)
     web_page.h      Einstellungsseite fürs Handy (HTML/JS)
+    dither_tables.h Schwellenmatrizen für Blue Noise und Halbton (erzeugt)
 test/host/        PC-Tests und Raster-Demo
+tools/            gen_dither_tables.py (Blue-Noise- und Halbton-Tabellen)
 update.sh         git pull + bauen + hochladen + Monitor
 platformio_local.example.ini   Vorlage für den eigenen USB-Port
 ```

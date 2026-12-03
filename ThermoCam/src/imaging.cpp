@@ -1,5 +1,7 @@
 #include "imaging.h"
 
+#include "dither_tables.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,10 @@ const char* ditherName(Dither d) {
     case Dither::FloydSteinberg: return "Floyd-St.";
     case Dither::Bayer: return "Bayer";
     case Dither::Threshold: return "Schwelle";
+    case Dither::Stucki: return "Stucki";
+    case Dither::SierraLite: return "Sierra Lite";
+    case Dither::BlueNoise: return "Blue Noise";
+    case Dither::Halftone: return "Halbton";
     default: return "?";
   }
 }
@@ -167,79 +173,6 @@ static const uint8_t kBayer8[8][8] = {
     {3, 35, 11, 43, 1, 33, 9, 41},  {51, 19, 59, 27, 49, 17, 57, 25},
     {15, 47, 7, 39, 13, 45, 5, 37}, {63, 31, 55, 23, 61, 29, 53, 21}};
 
-bool dither(uint8_t* g, int w, int h, Dither mode, uint8_t* out) {
-  const size_t n = (size_t)w * h;
-  switch (mode) {
-    case Dither::Threshold:
-      for (size_t i = 0; i < n; ++i) out[i] = g[i] < 128 ? 1 : 0;
-      return true;
-
-    case Dither::Bayer:
-      for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x) {
-          const size_t i = (size_t)y * w + x;
-          out[i] = g[i] < (kBayer8[y & 7][x & 7] * 4 + 2) ? 1 : 0;
-        }
-      return true;
-
-    case Dither::FloydSteinberg: {
-      int16_t* buf = (int16_t*)calloc((size_t)2 * (w + 2), sizeof(int16_t));
-      if (!buf) return false;
-      int16_t* e0 = buf;
-      int16_t* e1 = buf + (w + 2);
-      for (int y = 0; y < h; ++y) {
-        const bool ltr = (y & 1) == 0;  // Serpentine
-        for (int i = 0; i < w; ++i) {
-          const int x = ltr ? i : (w - 1 - i);
-          const size_t idx = (size_t)y * w + x;
-          const int v = g[idx] + e0[x + 1];
-          const bool black = v < 128;
-          out[idx] = black ? 1 : 0;
-          const int err = v - (black ? 0 : 255);
-          const int d = ltr ? 1 : -1;
-          e0[x + 1 + d] += (int16_t)((err * 7) / 16);
-          e1[x + 1 - d] += (int16_t)((err * 3) / 16);
-          e1[x + 1] += (int16_t)((err * 5) / 16);
-          e1[x + 1 + d] += (int16_t)(err / 16);
-        }
-        int16_t* t = e0; e0 = e1; e1 = t;
-        memset(e1, 0, sizeof(int16_t) * (w + 2));
-      }
-      free(buf);
-      return true;
-    }
-
-    case Dither::Atkinson:
-    default: {
-      const int stride = w + 4;
-      int16_t* buf = (int16_t*)calloc((size_t)3 * stride, sizeof(int16_t));
-      if (!buf) return false;
-      int16_t* e0 = buf;
-      int16_t* e1 = buf + stride;
-      int16_t* e2 = buf + 2 * stride;
-      for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-          const size_t idx = (size_t)y * w + x;
-          const int v = g[idx] + e0[x + 2];
-          const bool black = v < 128;
-          out[idx] = black ? 1 : 0;
-          const int16_t err = (int16_t)((v - (black ? 0 : 255)) / 8);
-          e0[x + 3] += err;
-          e0[x + 4] += err;
-          e1[x + 1] += err;
-          e1[x + 2] += err;
-          e1[x + 3] += err;
-          e2[x + 2] += err;
-        }
-        int16_t* t = e0; e0 = e1; e1 = e2; e2 = t;
-        memset(e2, 0, sizeof(int16_t) * stride);
-      }
-      free(buf);
-      return true;
-    }
-  }
-}
-
 // -------------------------------------------------------- Sucher-Pipeline ----
 namespace {
 struct Scratch {
@@ -302,7 +235,22 @@ void sharpenRow(const uint8_t* prev, const uint8_t* cur, const uint8_t* next, in
   }
 }
 
-// Eine Zeile rastern; Fehlerpuffer e[0..2] rotieren (Atkinson 3 Zeilen, FS 2 Zeilen)
+// Eine Zeile rastern. Fehlerpuffer e[0..2] (je w + 4, Pixel x liegt bei Index x + 2) werden
+// rotiert: e[0] = aktuelle Zeile, e[1] = nächste, e[2] = übernächste.
+static inline void rotateErr(int16_t* e[3], int w, int rows) {
+  int16_t* t = e[0];
+  if (rows == 2) {
+    e[0] = e[1];
+    e[1] = t;
+    memset(e[1], 0, sizeof(int16_t) * (w + 4));
+  } else {
+    e[0] = e[1];
+    e[1] = e[2];
+    e[2] = t;
+    memset(e[2], 0, sizeof(int16_t) * (w + 4));
+  }
+}
+
 void ditherRow(const uint8_t* g, int w, int y, Dither mode, int16_t* e[3], uint8_t* out) {
   switch (mode) {
     case Dither::Threshold:
@@ -313,25 +261,85 @@ void ditherRow(const uint8_t* g, int w, int y, Dither mode, int16_t* e[3], uint8
       for (int x = 0; x < w; ++x) out[x] = g[x] < (m[x & 7] * 4 + 2) ? 1 : 0;
       return;
     }
+    case Dither::BlueNoise: {
+      const uint8_t* m = kBlueNoise[y & (kBlueN - 1)];
+      for (int x = 0; x < w; ++x) out[x] = g[x] < m[x & (kBlueN - 1)] ? 1 : 0;
+      return;
+    }
+    case Dither::Halftone: {
+      const uint8_t* m = kHalftone[y % kHalfN];
+      for (int x = 0, c = 0; x < w; ++x, c = (c + 1 == kHalfN ? 0 : c + 1)) out[x] = g[x] < m[c] ? 1 : 0;
+      return;
+    }
     case Dither::FloydSteinberg: {
+      int16_t* e0 = e[0];
+      int16_t* e1 = e[1];
+      const bool ltr = (y & 1) == 0;  // Serpentine
+      for (int i = 0; i < w; ++i) {
+        const int x = ltr ? i : (w - 1 - i);
+        const int v = g[x] + e0[x + 2];
+        const bool black = v < 128;
+        out[x] = black ? 1 : 0;
+        const int err = v - (black ? 0 : 255);
+        const int d = ltr ? 1 : -1;
+        e0[x + 2 + d] += (int16_t)((err * 7) / 16);
+        e1[x + 2 - d] += (int16_t)((err * 3) / 16);
+        e1[x + 2] += (int16_t)((err * 5) / 16);
+        e1[x + 2 + d] += (int16_t)(err / 16);
+      }
+      rotateErr(e, w, 2);
+      return;
+    }
+    case Dither::SierraLite: {  //   X 2 / 1 1 0  (/4), Serpentine
       int16_t* e0 = e[0];
       int16_t* e1 = e[1];
       const bool ltr = (y & 1) == 0;
       for (int i = 0; i < w; ++i) {
         const int x = ltr ? i : (w - 1 - i);
-        const int v = g[x] + e0[x + 1];
+        const int v = g[x] + e0[x + 2];
         const bool black = v < 128;
         out[x] = black ? 1 : 0;
         const int err = v - (black ? 0 : 255);
         const int d = ltr ? 1 : -1;
-        e0[x + 1 + d] += (int16_t)((err * 7) / 16);
-        e1[x + 1 - d] += (int16_t)((err * 3) / 16);
-        e1[x + 1] += (int16_t)((err * 5) / 16);
-        e1[x + 1 + d] += (int16_t)(err / 16);
+        const int16_t q = (int16_t)(err / 4);
+        e0[x + 2 + d] += (int16_t)(err / 2);
+        e1[x + 2 - d] += q;
+        e1[x + 2] += q;
       }
-      e[0] = e1;
-      e[1] = e0;
-      memset(e[1], 0, sizeof(int16_t) * (w + 4));
+      rotateErr(e, w, 2);
+      return;
+    }
+    case Dither::Stucki: {  //  X 8 4 / 2 4 8 4 2 / 1 2 4 2 1  (/42), Serpentine
+      int16_t* e0 = e[0];
+      int16_t* e1 = e[1];
+      int16_t* e2 = e[2];
+      const bool ltr = (y & 1) == 0;
+      for (int i = 0; i < w; ++i) {
+        const int x = ltr ? i : (w - 1 - i);
+        const int v = g[x] + e0[x + 2];
+        const bool black = v < 128;
+        out[x] = black ? 1 : 0;
+        const int err = v - (black ? 0 : 255);
+        const int d = ltr ? 1 : -1;
+        const int16_t e1x = (int16_t)(err / 42), e2x = (int16_t)(err * 2 / 42),
+                      e4x = (int16_t)(err * 4 / 42), e8x = (int16_t)(err * 8 / 42);
+        int16_t* a = e0 + x + 2;
+        a[d] += e8x;
+        a[2 * d] += e4x;
+        int16_t* b = e1 + x + 2;
+        b[-2 * d] += e2x;
+        b[-d] += e4x;
+        b[0] += e8x;
+        b[d] += e4x;
+        b[2 * d] += e2x;
+        int16_t* c = e2 + x + 2;
+        c[-2 * d] += e1x;
+        c[-d] += e2x;
+        c[0] += e4x;
+        c[d] += e2x;
+        c[2 * d] += e1x;
+      }
+      rotateErr(e, w, 3);
       return;
     }
     case Dither::Atkinson:
@@ -351,15 +359,22 @@ void ditherRow(const uint8_t* g, int w, int y, Dither mode, int16_t* e[3], uint8
         e1[x + 3] += err;
         e2[x + 2] += err;
       }
-      e[0] = e1;
-      e[1] = e2;
-      e[2] = e0;
-      memset(e[2], 0, sizeof(int16_t) * (w + 4));
+      rotateErr(e, w, 3);
       return;
     }
   }
 }
 }  // namespace
+
+// Ganzes Bild rastern (Druck, SD-Karte): dieselbe Zeilenfunktion wie der Sucher
+bool dither(uint8_t* g, int w, int h, Dither mode, uint8_t* out) {
+  int16_t* buf = (int16_t*)calloc((size_t)3 * (w + 4), sizeof(int16_t));
+  if (!buf) return false;
+  int16_t* e[3] = {buf, buf + (w + 4), buf + 2 * (w + 4)};
+  for (int y = 0; y < h; ++y) ditherRow(g + (size_t)y * w, w, y, mode, e, out + (size_t)y * w);
+  free(buf);
+  return true;
+}
 
 size_t previewScratchSize(int dw) {
   return (size_t)dw * 2 * sizeof(int32_t) + (size_t)3 * (dw + 4) * sizeof(int16_t) +

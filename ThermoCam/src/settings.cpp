@@ -44,6 +44,15 @@ void load() {
         if (!strcmp(tmp.looks[i].name, kOld[i])) memcpy(tmp.looks[i].name, def.looks[i].name, sizeof def.looks[i].name);
       tmp.version = 11;
     }
+    if (tmp.version == 11) {  // v11 -> v12: Looks heißen nach ihrem Raster, neue Raster ab Werk
+      const Settings def;
+      for (int i = 0; i < kLooks; ++i) {
+        char old[16];
+        snprintf(old, sizeof old, "Preset %d", i + 1);
+        if (!strcmp(tmp.looks[i].name, old)) tmp.looks[i] = def.looks[i];  // unverändert benannt
+      }
+      tmp.version = 12;
+    }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
   p.end();
@@ -147,8 +156,14 @@ void resetLook(Settings& s, int index) {
   Look& l = s.looks[index];
   char name[sizeof l.name];
   memcpy(name, l.name, sizeof name);
+  const bool own = strcmp(l.name, img::ditherName(l.dither)) != 0;  // selbst benannt
   l = def.looks[index];
-  memcpy(l.name, name, sizeof name);
+  if (own) memcpy(l.name, name, sizeof name);  // sonst Werksname (= Raster)
+}
+
+void setDither(Look& l, img::Dither d) {
+  if (!strcmp(l.name, img::ditherName(l.dither))) snprintf(l.name, sizeof l.name, "%s", img::ditherName(d));
+  l.dither = d;
 }
 
 void setLookName(Look& l, const char* name) {

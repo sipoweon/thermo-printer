@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <vector>
 
 #include "board.h"
 #include "config.h"
@@ -317,75 +316,6 @@ bool queuePhoto(uint8_t* rgb565, int w, int h, uint8_t* gray, int gw, int gh,
   if (!accepting()) return false;
   SaveJob j{rgb565, w, h, gray, gw, gh, print, turns};
   return xQueueSend(g_jobs, &j, 0) == pdTRUE;
-}
-
-// ------------------------------------------------------- Handy-Galerie ----
-// Ordnerinhalt zwischenspeichern: neu lesen nur, wenn sich Anzahl oder letzte Nummer ändert
-static std::vector<uint16_t> g_list;
-static int g_listCount = -1, g_listLast = -1;
-
-int listPhotos(uint16_t* out, int max) {
-  if (g_state != State::Ready) return 0;
-  if (g_listCount != g_count || g_listLast != g_lastNumber) {
-    g_listCount = g_count;
-    g_listLast = g_lastNumber;
-    std::vector<uint16_t> jpg, bmp;
-    File dir;
-    {
-      Locked l;
-      dir = SD.open(kDir);
-    }
-    if (dir) {
-      for (;;) {
-        String name;
-        {
-          Locked l;
-          File f = dir.openNextFile();
-          if (!f) break;
-          name = f.name();
-          f.close();
-        }
-        int n = 0;
-        if (sscanf(name.c_str(), "IMG_%d", &n) != 1 || n <= 0 || n > 0x7FFF) continue;
-        if (name.endsWith("_druck.bmp")) bmp.push_back((uint16_t)n);
-        else if (name.endsWith(".jpg")) jpg.push_back((uint16_t)n);
-      }
-      Locked l;
-      dir.close();
-    }
-    std::sort(jpg.begin(), jpg.end(), [](uint16_t a, uint16_t b) { return a > b; });
-    std::sort(bmp.begin(), bmp.end());
-    for (uint16_t& n : jpg)
-      if (std::binary_search(bmp.begin(), bmp.end(), n)) n |= 0x8000;
-    g_list.swap(jpg);
-  }
-  const int n = std::min(max, (int)g_list.size());
-  std::copy(g_list.begin(), g_list.begin() + n, out);
-  return n;
-}
-
-void* openPhoto(int nr, bool print, size_t& size) {
-  if (g_state != State::Ready || nr <= 0) return nullptr;
-  char path[48];
-  snprintf(path, sizeof path, print ? "%s/IMG_%04d_druck.bmp" : "%s/IMG_%04d.jpg", kDir, nr);
-  Locked l;
-  File f = SD.open(path, FILE_READ);
-  if (!f || f.isDirectory()) return nullptr;
-  size = f.size();
-  return new File(f);
-}
-
-size_t readPhoto(void* h, uint8_t* buf, size_t len) {
-  if (!h) return 0;
-  Locked l;
-  return ((File*)h)->read(buf, len);
-}
-
-void closePhoto(void* h) {
-  if (!h) return;
-  Locked l;
-  ((File*)h)->close();
-  delete (File*)h;
 }
 
 const char* message(uint32_t& at) {

@@ -86,7 +86,7 @@ static bool g_dirty = true;
 
 // Kamera-Ansicht
 static float g_lo = 0, g_hi = 255;  // geglättete Auto-Level-Werte
-static bool g_controls = true;      // Bedienelemente eingeblendet
+static bool g_controls = false;     // Bedienelemente eingeblendet (Start im Vollbild)
 static bool g_shootRequest = false;
 static uint32_t g_freezeUntil = 0;  // nach dem Auslösen kurz Standbild
 static uint32_t g_flashUntil = 0;
@@ -484,7 +484,11 @@ static void buildMenu() {
       header("Look"),
       {Kind::Value, "Look", [] { return String(LK().name); }, [](int d) { switchLook(d); }},
       {Kind::Value, "Raster", [] { return String(img::ditherName(LK().dither)); },
-       [](int d) { cycle(LK().dither, d, (int)img::Dither::COUNT); }, true},
+       [](int d) {
+         img::Dither n = LK().dither;
+         cycle(n, d, (int)img::Dither::COUNT);
+         settings::setDither(LK(), n);
+       }, true},
       {Kind::Value, "Helligkeit", [] { return signedStr(LK().brightness); },
        [](int d) { clampAdd(LK().brightness, d, -5, 5); }, true},
       {Kind::Value, "Kontrast", [] { return signedStr(LK().contrast); },
@@ -605,7 +609,10 @@ static String cardSub(int i) {
   if (i == 0) return web::active() ? "WLAN an" : "QR-Code";
   const String t = g_cats[i - 1].title;
   const Settings& s = S();
-  if (t == "Look") return String(LK().name) + " · " + img::ditherName(LK().dither);
+  if (t == "Look") {
+    if (!strcmp(LK().name, img::ditherName(LK().dither))) return LK().name;
+    return String(LK().name) + " · " + img::ditherName(LK().dither);
+  }
   if (t == "Bild & Druck") {
     String r = settings::formatName(s.format);
     if (s.exposure) {

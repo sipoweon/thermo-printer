@@ -78,15 +78,6 @@ background:transparent;padding:6px}
 display:flex;flex-direction:column;align-items:center;gap:6px}
 .qb svg{width:24px;height:24px;stroke:var(--acc);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #sdline{color:var(--dim);font-size:13px;text-align:center;margin-top:16px}
-/* Fotos */
-#gal{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:14px;overflow:hidden}
-#gal:empty{display:none}
-#gal img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--bar);display:block}
-#view{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;
-justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));gap:10px;z-index:20;overflow-y:auto}
-#view img{max-width:100%;max-height:calc(100vh - 300px);object-fit:contain;border-radius:8px;background:var(--bar)}
-#view .btns{width:100%;max-width:520px}
-#vt{color:var(--dim);font-size:14px}
 #pv{display:none;width:100%;border-radius:8px;background:var(--paper);margin-top:12px;image-rendering:pixelated}
 input[type=file]{display:none}
 .pr{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin-top:8px}
@@ -126,16 +117,12 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <section id="t-look">
   <h2>Look</h2>
   <div class="seg" id="lookseg"></div>
-  <div class="hint">An der Kamera wechselst du mit ‹ › zwischen den drei Looks. Alles hier gehört zum gewählten Look.</div>
+  <div class="hint">Drei Plätze für die Kamera (‹ ›). Raster wählen, einstellen, die Wirkung siehst du live im Sucher. Der Name folgt dem Raster, bis du selbst einen vergibst.</div>
   <div class="card" id="lookcard"></div>
   <div class="btns"><button class="btn wide" id="lreset">Look zurücksetzen</button></div>
 </section>
 
-<section id="t-foto">
-  <h2>Fotos auf der SD-Karte</h2>
-  <div id="gal"></div>
-  <div class="hint" id="gmsg">Fotos werden geladen, sobald du diesen Tab öffnest.</div>
-  <div class="btns" style="padding-top:0"><button class="btn wide" id="gmore" style="display:none">Weitere Fotos</button></div>
+<section id="t-druck">
   <h2>Bild vom Handy drucken</h2>
   <div class="card">
     <div class="row col"><div class="lab">Querformat drehen</div>
@@ -169,18 +156,9 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <nav><div>
   <button data-t="cam"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>Kamera</button>
   <button data-t="look"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 7h5M12 11h7M12 15h7M12 19h4"/></svg>Looks</button>
-  <button data-t="foto"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Fotos</button>
+  <button data-t="druck"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7"/></svg>Vom Handy</button>
   <button data-t="set"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Einstellungen</button>
 </div></nav>
-
-<div id="view"><div id="vt"></div><img id="vimg" alt="">
-  <div class="btns">
-    <a class="btn main wide" id="vsave" download>Foto speichern</a>
-    <a class="btn" id="vprint" download>Druckbild speichern</a>
-    <button class="btn" id="vclose">Schließen</button>
-  </div>
-  <div class="hint" style="text-align:center">iPhone: Bild lange drücken → „Zu Fotos hinzufügen“.<br>„Speichern“ legt die Datei unter Downloads ab.</div>
-</div>
 
 <div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Handy“.</span></div></div>
 
@@ -196,8 +174,7 @@ function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
 // ---- Tabs
 let tab='cam';
 function showTab(t){tab=t;$$('section').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
-  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));store('tab',t);window.scrollTo(0,0);
-  if(t==='foto'&&!photos)loadPhotos()}
+  $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));store('tab',t);window.scrollTo(0,0);}
 $$('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 
 // ---- Vollbild (Android/Chrome; am iPhone: "Zum Home-Bildschirm")
@@ -271,7 +248,7 @@ function stepKey(k,d){if(!S)return;const f=S.f.find(x=>x.k===k);if(!f)return;con
 $('#lprev').onclick=()=>stepKey('preset',-1);$('#lnext').onclick=()=>stepKey('preset',1);
 $('#evm').onclick=()=>stepKey('exposure',-1);$('#evp').onclick=()=>stepKey('exposure',1);
 $('#lreset').onclick=async()=>{const n=$('#lname').textContent||'Look';
-  if(!confirm('Bildeinstellungen von „'+n+'“ auf Werkswerte zurücksetzen? Der Name bleibt.'))return;
+  if(!confirm('Bildeinstellungen von „'+n+'“ auf Werkswerte zurücksetzen? Ein selbst vergebener Name bleibt.'))return;
   try{await api('/api/do?a=resetlook')}catch(e){};poll()};
 $$('[data-a]').forEach(b=>b.onclick=async()=>{
   if(b.dataset.q&&!confirm(b.dataset.q))return;
@@ -289,29 +266,6 @@ async function listPrinters(){
   if(r.running){$('#scan').disabled=true;$('#scan').textContent='Suche läuft …';scanT=setTimeout(listPrinters,700)}
   else{$('#scan').disabled=false;$('#scan').textContent='Drucker suchen';if(!r.list.length)L.innerHTML='<div class="hint">Nichts gefunden.</div>'}}
 $('#scan').onclick=async()=>{clearTimeout(scanT);await api('/api/do?a=scan');setTimeout(listPrinters,300)};
-
-// ---- Fotos von der SD-Karte
-let photos=null,shown=0;const PAGE=18;let loadQ=[],loading=false;
-function nextThumb(){if(loading||!loadQ.length)return;loading=true;const im=loadQ.shift();
-  const done=()=>{loading=false;nextThumb()};im.onload=done;im.onerror=done;im.src=im.dataset.src}
-function more(){const g=$('#gal'),end=Math.min(photos.length,shown+PAGE);
-  for(;shown<end;shown++){const v=photos[shown],n=Math.abs(v);const im=document.createElement('img');
-    im.alt='IMG_'+n;im.dataset.src='/photo?n='+n;im.onclick=()=>openView(n,v<0);g.append(im);loadQ.push(im)}
-  nextThumb();const b=$('#gmore');b.style.display=shown<photos.length?'':'none';b.textContent='Weitere Fotos ('+(photos.length-shown)+')'}
-async function loadPhotos(){$('#gmsg').textContent='Lade Liste …';
-  try{const r=await api('/api/photos');
-    if(!r.ok){photos=null;$('#gmsg').textContent='SD-Karte: '+(r.sd||'nicht bereit');return}
-    photos=r.n;shown=0;loadQ=[];$('#gal').innerHTML='';
-    $('#gmsg').textContent=photos.length?photos.length+' Fotos, neueste zuerst · antippen zum Speichern':'Noch keine Fotos auf der Karte.';
-    if(photos.length)more()}
-  catch(e){photos=null;$('#gmsg').textContent='Liste konnte nicht geladen werden.'}}
-$('#gmore').onclick=more;
-function openView(n,hasPrint){const id=String(n).padStart(4,'0');
-  $('#vt').textContent='IMG_'+id+'.jpg';$('#vimg').src='/photo?n='+n;
-  $('#vsave').href='/photo?n='+n+'&dl=1';$('#vsave').setAttribute('download','IMG_'+id+'.jpg');
-  const p=$('#vprint');p.style.display=hasPrint?'':'none';p.href='/photo?n='+n+'&p=1&dl=1';p.setAttribute('download','IMG_'+id+'_druck.bmp');
-  $('#view').style.display='flex'}
-$('#vclose').onclick=()=>{$('#view').style.display='none';$('#vimg').removeAttribute('src')};
 
 // ---- Bild vom Handy drucken
 const W=384,MAXH=1600;let img=null,rot=1,gray=null,gh=0;
@@ -340,7 +294,7 @@ $('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.te
   setTimeout(()=>{b.textContent='Drucken';b.disabled=false},2500);poll()};
 $('#pick').onclick=()=>{setTimeout(()=>{if(!img)$('#upmsg').textContent='Öffnet sich keine Fotoauswahl? Dann läuft die Seite in einem Mini-Fenster – den zweiten QR-Code auf der Kamera scannen oder 192.168.4.1 in Safari/Chrome eingeben.'},4000)};
 
-showTab(['cam','look','foto','set'].includes(load('tab'))?load('tab'):'cam');
+showTab(['cam','look','druck','set'].includes(load('tab'))?load('tab'):'cam');
 </script></body></html>)HTML";
 
 // Für "Zum Home-Bildschirm" / App-Installation: Vollbild ohne Browserleiste
