@@ -11,6 +11,8 @@ enum class Light : uint8_t { Off = 0, Flash, On, COUNT };
 enum class ProtoChoice : uint8_t { Auto = 0, V5G, V5X, COUNT };
 // Motortempo beim Drucken. Langsamer = mehr Zugkraft (dickes/Sticker-Papier)
 enum class Speed : uint8_t { Fast = 0, Normal, Slow, COUNT };
+// Was beim Auslösen auf der microSD-Karte landet
+enum class SdSave : uint8_t { Off = 0, Photo, Both, COUNT };
 
 // Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
 // Drei Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
@@ -26,7 +28,7 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 6;
+  uint8_t version = 7;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
@@ -45,6 +47,7 @@ struct Settings {
   char printerAddr[18] = "";   // gespeicherter Drucker (leer = automatisch)
   uint8_t printerAddrType = 0;
   char printerName[24] = "";
+  SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
 };
 
 namespace settings {
@@ -61,6 +64,7 @@ const char* formatName(Format f);
 const char* lightName(Light l);
 const char* protoName(ProtoChoice p);
 const char* speedName(Speed s);
+const char* sdSaveName(SdSave v);
 uint8_t speedValue(Speed s);  // V5G-Befehl BD: Schrittzeit des Motors (größer = langsamer)
 
 img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi);

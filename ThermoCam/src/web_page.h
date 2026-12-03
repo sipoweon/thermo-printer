@@ -78,11 +78,12 @@ input[type=file]{display:none}
     <canvas id="pv"></canvas>
   </div>
   <div class="btns">
-    <label class="btn" for="file" style="text-align:center">Foto wählen</label>
+    <label class="btn" for="file" id="pick" style="text-align:center">Foto wählen</label>
     <input type="file" id="file" accept="image/*">
     <button class="btn" id="up" disabled>Drucken</button>
   </div>
-  <div class="hint">Gerastert wird auf der Kamera – mit den Bild-Einstellungen oben.</div>
+  <div class="hint" id="upmsg" style="color:var(--acc)"></div>
+  <div class="hint">Gerastert wird auf der Kamera – mit dem aktiven Look.</div>
 </div>
 
 <h2>Drucker</h2>
@@ -109,10 +110,11 @@ async function api(p,o){const r=await fetch(p,Object.assign({cache:'no-store'},o
 function txt(f,v){if(f.o)return f.o[v];let s=f.d?(v/f.d).toFixed(1):(f.min<0&&v>0?'+'+v:''+v);return s+(f.u||'')}
 function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild}
 function build(fields){
-  const root=$('#set');let card=null,grp='';
+  const root=$('#set');let card=null,grp='',sdCard=null;
   for(const f of fields){
     if(f.g!==grp){grp=f.g;root.append(el('<h2>'+grp+'</h2>'));card=el('<div class="card"></div>');root.append(card);
-      if(grp==='Looks')card.append(el('<div class="hint" style="padding-top:12px">Drei Looks für den schnellen Wechsel an der Kamera mit den Pfeiltasten&nbsp;‹&nbsp;›. Alle Regler in diesem Block gehören zum gewählten Look.</div>'))}
+      if(grp==='Looks')card.append(el('<div class="hint" style="padding-top:12px">Drei Looks für den schnellen Wechsel an der Kamera mit den Pfeiltasten&nbsp;‹&nbsp;›. Alle Regler in diesem Block gehören zum gewählten Look.</div>'));
+      if(grp==='SD-Karte')sdCard=card}
     const r=el('<div class="row"></div>');card.append(r);let c;
     if(f.t){
       r.append(el('<div class="lab"><span>'+f.l+'</span></div>'));
@@ -137,6 +139,9 @@ function build(fields){
     }
     c.f=f;ctl[f.k]=c;
   }
+  if(sdCard){sdCard.append(el('<div class="hint" style="padding-top:12px">Jedes Foto landet im Ordner <b>ThermoCam</b>: farbig als JPG, mit „Foto+Druck“ zusätzlich das gedruckte Schwarzweißbild als BMP. <span id="sdx"></span></div>'));
+    const bb=el('<div class="btns"><button class="btn">Karte prüfen</button></div>');sdCard.append(bb);
+    bb.firstChild.onclick=async()=>{try{await api('/api/do?a=sdcheck')}catch(e){};setTimeout(poll,1500)}}
 }
 async function sendText(f,v){ctl[f.k].v=v;
   try{show(await api('/api/set?k='+f.k+'&s='+encodeURIComponent(v)))}catch(e){}}
@@ -150,6 +155,7 @@ function show(s){
     if(f.o&&c.opts){const j=JSON.stringify(f.o);if(j!==c.oj){c.oj=j;c.opts(f.o)}}}
   const p=s.p;let t=p.st;if(p.name)t+=' · '+p.name+(p.fam?' ('+p.fam+')':'');
   if(p.st==='Druckt'&&p.pr>=0)t+=' · '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' in Warteschlange';if(p.bat>=0)t+=' · Akku '+p.bat+'%';
+  const sx=$('#sdx');if(sx)sx.textContent='Status: '+(s.sd||'?')+'.';
   $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
 }
 async function poll(){try{show(await api('/api/state'));fails=0}catch(e){if(++fails>3)$('#stx').textContent='Keine Verbindung zur Kamera'}}
@@ -188,11 +194,16 @@ function render(){
   const d=g.getImageData(0,0,W,gh),p=d.data;gray=new Uint8Array(4+W*gh);
   gray[0]=W&255;gray[1]=W>>8;gray[2]=gh&255;gray[3]=gh>>8;
   for(let i=0,j=4;i<p.length;i+=4,j++){const v=(p[i]*77+p[i+1]*150+p[i+2]*29)>>8;gray[j]=v;p[i]=p[i+1]=p[i+2]=v}
-  g.putImageData(d,0,0);cv.style.display='block';$('#up').disabled=false;
+  g.putImageData(d,0,0);cv.style.display='block';$('#up').disabled=false;$('#upmsg').textContent='';
 }
 $('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.textContent='Sende …';
-  try{const fd=new FormData();fd.append('img',new Blob([gray]),'bild.raw');
-    const r=await api('/api/print',{method:'POST',body:fd});b.textContent=r.ok?'Gesendet ✓':(r.err||'Fehler')}
-  catch(e){b.textContent='Fehler'}
-  setTimeout(()=>{b.textContent='Drucken';b.disabled=false},1800);poll()};
+  let m;
+  try{const fd=new FormData();fd.append('img',new Blob([gray],{type:'application/octet-stream'}),'bild.raw');
+    const r=await fetch('/api/print',{method:'POST',body:fd,cache:'no-store'});
+    const j=await r.json().catch(()=>({ok:0,err:'Antwort '+r.status}));
+    m=j.ok?'Gesendet ✓':(j.err||'Fehler')}
+  catch(e){m='Fehler: '+(e&&e.message||e)}
+  b.textContent=m;$('#upmsg').textContent=m.startsWith('Gesendet')?'':m;
+  setTimeout(()=>{b.textContent='Drucken';b.disabled=false},2500);poll()};
+$('#pick').onclick=()=>{setTimeout(()=>{if(!img)$('#upmsg').textContent='Öffnet sich keine Fotoauswahl? Dann läuft die Seite in einem Mini-Fenster – den QR-Code auf der Kamera mit der Kamera-App scannen oder 192.168.4.1 in Safari/Chrome eingeben.'},4000)};
 </script></body></html>)HTML";

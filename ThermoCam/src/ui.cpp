@@ -13,6 +13,7 @@
 #include "imaging.h"
 #include "printer.h"
 #include "settings.h"
+#include "storage.h"
 #include "web.h"
 
 // Bedienung für das 240x284-Display mit runden Ecken:
@@ -37,6 +38,13 @@ static const lgfx::IFont* F_MED = &lgfx::fonts::efontJA_16;
 static const lgfx::IFont* F_BIG = &lgfx::fonts::efontJA_24;
 
 static LGFX_Sprite canvas(&lcd);
+
+// Display und SD-Karte teilen sich die CS-Leitung -> Ausgabe unter der Sperre
+static void pushCanvas() {
+  board::lockDisplay();
+  canvas.pushSprite(&lcd, 0, 0);
+  board::unlockDisplay();
+}
 
 enum class Screen { Camera, Menu, Edit, Printers, Remote };
 static Screen g_screen = Screen::Camera;
@@ -160,6 +168,23 @@ static void submitOrDrop(printer::Job* j, const char* okMsg) {
   }
 }
 
+// Foto (farbig) und Druckbild im Hintergrund auf die SD-Karte schreiben
+static void saveToCard(camera_fb_t* fb, const Settings& s, const uint8_t* gray, int w, int h,
+                       const img::ProcParams& proc) {
+  if (s.sdSave == SdSave::Off || !storage::accepting()) return;
+  int cw, ch;
+  uint8_t* rgb = cam::captureColor(fb, s, cw, ch);
+  uint8_t* copy = nullptr;
+  if (rgb && s.sdSave == SdSave::Both) {
+    copy = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
+    if (copy) memcpy(copy, gray, (size_t)w * h);
+  }
+  if (!rgb || !storage::queuePhoto(rgb, cw, ch, copy, w, h, proc)) {
+    free(rgb);
+    free(copy);
+  }
+}
+
 static void captureFrom(camera_fb_t* fb) {
   const Settings& s = settings::get();
   int w, h;
@@ -170,8 +195,10 @@ static void captureFrom(camera_fb_t* fb) {
   }
   uint8_t lo = 0, hi = 255;
   if (settings::look(s).autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
+  const img::ProcParams proc = settings::procParams(s, lo, hi);
+  saveToCard(fb, s, gray, w, h, proc);
   printer::Job* j = newJob(gray, w, h);
-  j->proc = settings::procParams(s, lo, hi);
+  j->proc = proc;
   ++g_shotCount;
   char msg[32];
   snprintf(msg, sizeof msg, "Foto %d  ->  Druck", g_shotCount);
@@ -382,6 +409,14 @@ static void buildMenu() {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
        }},
+
+      header("SD-KARTE"),
+      {Kind::Value, "Speichern", [] { return String(settings::sdSaveName(S().sdSave)); },
+       [](int d) { cycle(S().sdSave, d, (int)SdSave::COUNT); }},
+      action("Karte prüfen", [](int) {
+        storage::recheck();
+        toast("SD-Karte wird gesucht");
+      }),
 
       header("DRUCKER"),
       action("Testdruck", [](int) { testPrint(); }),
@@ -614,13 +649,13 @@ static void drawRemote() {
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_TEXT);
     if (!joined) {
-      canvas.drawString("Mit der Handy-Kamera scannen", cx, y);
+      canvas.drawString("1. WLAN: mit Handy-Kamera scannen", cx, y);
       canvas.setTextColor(C_DIM);
       char line[64];
       snprintf(line, sizeof line, "%s · %s", web::ssid(), web::password());
       canvas.drawString(line, cx, y + 15);
     } else {
-      canvas.drawString("Seite öffnet sich – sonst scannen", cx, y);
+      canvas.drawString("2. Jetzt diesen Code scannen", cx, y);
       canvas.setTextColor(C_DIM);
       canvas.drawString("http://192.168.4.1", cx, y + 15);
     }
@@ -687,6 +722,14 @@ static void serviceWeb() {
     g_screen = Screen::Camera;
     applyLightSetting();
     toast("Handy verbunden");
+  }
+  // Meldungen der SD-Karte (voll, Schreibfehler) als Hinweis
+  static uint32_t lastSdMsg = 0;
+  uint32_t sdAt = 0;
+  const char* sdMsg = storage::message(sdAt);
+  if (sdAt != lastSdMsg) {
+    lastSdMsg = sdAt;
+    if (sdMsg[0]) toast("%s", sdMsg);
   }
   // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
   static uint8_t lastLcd = 0;
@@ -978,7 +1021,7 @@ void loop() {
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
     if (g_controls) drawControls();
     drawToast();
-    canvas.pushSprite(&lcd, 0, 0);
+    pushCanvas();
 
     ++g_fpsFrames;
     if (millis() - g_fpsT0 > 5000) {
@@ -1007,7 +1050,7 @@ void loop() {
         default: drawPrinters(); break;
       }
       drawToast();
-      canvas.pushSprite(&lcd, 0, 0);
+      pushCanvas();
     }
     delay(15);
   }

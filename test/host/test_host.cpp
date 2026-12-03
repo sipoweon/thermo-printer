@@ -7,6 +7,7 @@
 //    dokumentierten Verfahren berechnet
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <string>
@@ -200,6 +201,37 @@ int main() {
     uint8_t rot[6];
     img::rotate90cw(src, 3, 2, rot);  // -> 2x3: [4 1 / 5 2 / 6 3]
     expectEq("rotate", hex(rot, 6), "040105020603");
+  }
+
+  {  // 1-Bit-BMP für die SD-Karte
+    // 10 x 2: oben links und unten rechts schwarz
+    uint8_t bits[20] = {};
+    bits[0] = 1;
+    bits[19] = 1;
+    size_t len = 0;
+    uint8_t* b = img::makeBmp1(bits, 10, 2, len);
+    expectTrue("bmp alloc", b != nullptr);
+    expectTrue("bmp len", len == 62 + 2 * 4);  // Zeilen auf 4 Byte aufgefüllt
+    expectEq("bmp magic", hex(b, 2), "424D");
+    expectEq("bmp size+offset", hex(b + 2, 4) + hex(b + 10, 4), "46000000" "3E000000");
+    expectEq("bmp w/h/bpp", hex(b + 18, 8) + hex(b + 28, 2), "0A000000" "02000000" "0100");
+    expectEq("bmp palette", hex(b + 54, 8), "FFFFFF0000000000");
+    // erste Datenzeile = untere Bildzeile: Pixel 9 -> Byte 1, Bit 0x40
+    expectEq("bmp bottom row", hex(b + 62, 4), "00400000");
+    expectEq("bmp top row", hex(b + 66, 4), "80000000");
+    if (const char* out = getenv("BMP_OUT")) {  // zum Gegenprüfen mit einem Bildprogramm
+      uint8_t big[384 * 200];
+      for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 384; ++x) big[y * 384 + x] = ((x / 16 + y / 16) & 1) || y < 8;
+      size_t bl = 0;
+      uint8_t* bb = img::makeBmp1(big, 384, 200, bl);
+      if (FILE* f = fopen(out, "wb")) {
+        fwrite(bb, 1, bl, f);
+        fclose(f);
+      }
+      free(bb);
+    }
+    free(b);
   }
 
   printf("%d ok, %d failed\n", g_ok, g_fail);

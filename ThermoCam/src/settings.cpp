@@ -16,12 +16,15 @@ void load() {
   // read-write öffnen: beim allerersten Start existiert der Namensraum noch nicht
   if (!p.begin("thermocam", false)) return;
   Settings tmp;
-  if (p.getBytesLength("s") == sizeof(Settings)) {
-    p.getBytes("s", &tmp, sizeof(Settings));
-    if (tmp.version == 5) {  // gleiche Struktur: Looks behalten, Format auf Vollbild
-      tmp.version = Settings().version;
+  // Neue Felder werden hinten angehängt: ältere, kürzere Blöcke lassen sie auf Standard
+  const size_t len = p.getBytesLength("s");
+  if (len >= 2 && len <= sizeof(Settings)) {
+    p.getBytes("s", &tmp, len);
+    if (tmp.version == 5) {  // v5 -> v6: Vollbild als Standard
       tmp.format = Format::Screen;
+      tmp.version = 6;
     }
+    if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
     if (tmp.version == Settings().version) g_settings = tmp;
   }
   p.end();
@@ -60,6 +63,15 @@ const char* lightName(Light l) {
     case Light::Off: return "Aus";
     case Light::Flash: return "Blitz";
     case Light::On: return "Dauer";
+    default: return "?";
+  }
+}
+
+const char* sdSaveName(SdSave v) {
+  switch (v) {
+    case SdSave::Off: return "Aus";
+    case SdSave::Photo: return "Foto";
+    case SdSave::Both: return "Foto+Druck";
     default: return "?";
   }
 }

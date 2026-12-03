@@ -27,6 +27,15 @@ constexpr int PIN_TP_INT = 11;
 constexpr bool TOUCH_FLIP_X = true;
 constexpr int TOUCH_OFFSET_Y = 10;
 
+// ------------------------------------------------------- microSD (SPI) ----
+// Wie in Elecrows Beispielen: eigener SPI-Bus, kein eigener CS-Pin auf der Platine.
+// Die SD-Bibliothek braucht trotzdem einen CS-Pin; Elecrow nutzt den Standard (GPIO 10 =
+// Display-CS). Deshalb laufen SD-Zugriffe und Display-Ausgabe nie gleichzeitig (Sperre).
+constexpr int SD_PIN_SCK = 7;
+constexpr int SD_PIN_MISO = 6;
+constexpr int SD_PIN_MOSI = 8;
+constexpr int SD_PIN_CS = 10;
+
 // ------------------------------------------------------------- Kamera ----
 // GC2145 (2 MP), DVP 8 Bit, RGB565
 constexpr int CAM_PIN_XCLK = 39;

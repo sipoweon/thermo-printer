@@ -245,4 +245,43 @@ bool process(uint8_t* g, int w, int h, const ProcParams& p) {
   return dither(g, w, h, p.dither, g);
 }
 
+static void put16(uint8_t* p, uint16_t v) {
+  p[0] = v & 0xFF;
+  p[1] = v >> 8;
+}
+static void put32(uint8_t* p, uint32_t v) {
+  for (int i = 0; i < 4; ++i) p[i] = (v >> (8 * i)) & 0xFF;
+}
+
+uint8_t* makeBmp1(const uint8_t* bits, int w, int h, size_t& len) {
+  const size_t stride = ((size_t)(w + 31) / 32) * 4;
+  const size_t dataOff = 14 + 40 + 8;
+  len = dataOff + stride * h;
+  uint8_t* b = (uint8_t*)calloc(len, 1);  // landet auf dem ESP32 bei der Größe im PSRAM
+  if (!b) return nullptr;
+  b[0] = 'B';
+  b[1] = 'M';
+  put32(b + 2, (uint32_t)len);
+  put32(b + 10, (uint32_t)dataOff);
+  put32(b + 14, 40);
+  put32(b + 18, (uint32_t)w);
+  put32(b + 22, (uint32_t)h);  // positiv = Zeilen von unten nach oben
+  put16(b + 26, 1);
+  put16(b + 28, 1);
+  put32(b + 34, (uint32_t)(stride * h));
+  put32(b + 38, 7992);  // 203 dpi in Pixel pro Meter
+  put32(b + 42, 7992);
+  put32(b + 46, 2);
+  put32(b + 50, 2);
+  static const uint8_t kPal[8] = {0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0};  // 0 = weiß, 1 = schwarz
+  memcpy(b + 54, kPal, sizeof kPal);
+  for (int y = 0; y < h; ++y) {
+    uint8_t* row = b + dataOff + (size_t)(h - 1 - y) * stride;
+    const uint8_t* src = bits + (size_t)y * w;
+    for (int x = 0; x < w; ++x)
+      if (src[x]) row[x >> 3] |= (uint8_t)(0x80 >> (x & 7));
+  }
+  return b;
+}
+
 }  // namespace img

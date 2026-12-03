@@ -36,6 +36,8 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
+- **Alle Fotos auf microSD:** jedes Foto farbig als JPG, auf Wunsch zusätzlich das gedruckte
+  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen.
 
 ## Bedienung
 
@@ -81,10 +83,15 @@ ohne Handy mit ‹ › zwischen den drei Looks.
 
 1. **☰** → **Am Handy einstellen** – das Display zeigt einen QR-Code.
 2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
-3. Die Einstellungsseite öffnet sich von selbst (wie ein Hotel-WLAN-Login). Falls nicht:
-   Das Display zeigt dann einen zweiten QR-Code für `http://192.168.4.1`.
+3. Sobald das Handy verbunden ist, zeigt das Display einen **zweiten QR-Code** – auch den mit
+   der Handy-Kamera scannen. Die Seite öffnet sich dann im normalen Browser (Safari/Chrome).
+   Alternativ `http://192.168.4.1` von Hand eingeben.
 4. Sobald die Seite offen ist, springt die Kamera zurück zur Live-Vorschau – Änderungen am
    Handy sind dort sofort zu sehen.
+
+Warum zwei Codes? Würde sich die Seite von selbst öffnen (wie ein Hotel-WLAN-Login), liefe
+sie in einem Mini-Fenster, in dem man keine Fotos auswählen kann. Die Kamera meldet dem
+Handy deshalb „Internet ok“, und die Seite wird im richtigen Browser geöffnet.
 
 Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
 später also wieder von selbst. Das WLAN schaltet sich ab über „WLAN beenden" (Handy),
@@ -95,6 +102,21 @@ währenddessen etwas länger dauern.
 **Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
 (Querformat wird auf Wunsch gedreht) und schickt es als Graustufenbild; gerastert wird auf
 der Kamera mit dem aktuellen Look.
+
+### Fotos auf der microSD-Karte
+
+Karte (FAT32) einstecken – jedes Foto wird automatisch gespeichert:
+
+```
+ThermoCam/IMG_0001.jpg        Farbfoto, Bildausschnitt des Formats in Kameraauflösung
+ThermoCam/IMG_0001_druck.bmp  genau das gedruckte Schwarzweißbild (384 Punkte breit, 203 dpi)
+```
+
+Menü → **SD-Karte → Speichern**: *Aus*, *Foto* (nur JPG) oder *Foto+Druck* (Standard).
+Die Nummerierung zählt nach dem höchsten vorhandenen Bild weiter. Eine später eingesteckte
+Karte wird beim nächsten Foto (spätestens nach einer Minute) oder über **Karte prüfen**
+erkannt. Auf der Handy-Seite steht, wie viele Bilder auf der Karte sind und wie viel Platz
+frei ist. Bilder vom Handy werden nicht gespeichert (die hast du ja schon).
 
 ## Bauen und Flashen
 
@@ -260,6 +282,7 @@ gegen die Referenzwerte geprüft.
 | ↳ Lautsprecher stumm | AW P1_4 (Pin 12) |
 | Kamera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
 | AI-Taste | GPIO0 (low-aktiv) |
+| microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (mit dem Display geteilt) |
 | Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
 | Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (ungenutzt) |
 
@@ -280,9 +303,15 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   Menü → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
   Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
   Monitor (`Gedruckt (x s)`).
-- **Handy-Seite öffnet sich nicht von selbst:** Im Browser `http://192.168.4.1` aufrufen
-  (mit `http://`). Android fragt evtl. „WLAN ohne Internet – verbunden bleiben?" → Ja.
-  Auf dem iPhone im Anmeldefenster nicht „Abbrechen" tippen, sonst trennt iOS das WLAN.
+- **Handy-Seite lädt nicht:** Den zweiten QR-Code scannen oder `http://192.168.4.1`
+  (mit `http://`) im Browser eingeben. Android fragt evtl. „WLAN ohne Internet – verbunden
+  bleiben?" → Ja. Lädt die Seite auf Android trotzdem nicht, kurz die **mobilen Daten
+  ausschalten** – manche Android-Handys schicken sonst alles übers Mobilnetz.
+- **„Foto wählen" am Handy tut nichts:** Die Seite läuft in einem Anmelde-Mini-Fenster.
+  Schließen und den zweiten QR-Code mit der Kamera-App scannen.
+- **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
+  unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
+  `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
 - **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
 
 ## Projektstruktur
@@ -298,8 +327,9 @@ ThermoCam/
     protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
     printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
     settings.*      Einstellungen im Flash (NVS)
+    storage.*       Fotos auf die microSD-Karte schreiben (Core 0, im Hintergrund)
     ui.*            Vorschau, Menü, Druckerwahl, QR-Code-Bildschirm
-    web.*           WLAN-Access-Point, Captive Portal, Web-API (Core 0, nur bei Bedarf)
+    web.*           WLAN-Access-Point, Web-API (Core 0, nur bei Bedarf)
     web_page.h      Einstellungsseite fürs Handy (HTML/JS)
 test/host/        PC-Tests und Raster-Demo
 update.sh         git pull + bauen + hochladen + Monitor

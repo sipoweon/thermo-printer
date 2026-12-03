@@ -10,6 +10,7 @@
 #include "src/printer.h"
 #include "src/settings.h"
 #include "src/ui.h"
+#include "src/storage.h"
 #include "src/web.h"
 
 void setup() {
@@ -33,6 +34,7 @@ void setup() {
   printer::begin();
   web::begin();
   ui::begin(camOk);
+  storage::begin();  // SD-Karte im Hintergrund einbinden
   Serial.printf("[ThermoCam] Kamera %s, PSRAM %u KB\n", camOk ? "ok" : "FEHLER",
                 (unsigned)(ESP.getPsramSize() / 1024));
 }

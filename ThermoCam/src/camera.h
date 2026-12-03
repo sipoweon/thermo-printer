@@ -21,4 +21,8 @@ void printSize(Format f, int& w, int& h);
 // Liefert das Druckbild als Graustufen (malloc in PSRAM, Aufrufer gibt frei).
 uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h);
 
+// Farbiger Bildausschnitt des Formats in Sensorauflösung (RGB565 Big-Endian, gespiegelt /
+// gedreht wie der Druck, ohne 90°-Drehung). Für die SD-Karte. malloc in PSRAM.
+uint8_t* captureColor(const camera_fb_t* fb, const Settings& s, int& w, int& h);
+
 }  // namespace cam

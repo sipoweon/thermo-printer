@@ -17,6 +17,7 @@
 #include "printer.h"
 #include "protocol.h"
 #include "settings.h"
+#include "storage.h"
 #include "web_page.h"
 
 namespace web {
@@ -64,6 +65,7 @@ static const char* dithName(int i) { return img::ditherName((img::Dither)i); }
 static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
+static const char* sdName(int i) { return settings::sdSaveName((SdSave)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
 static Look& L(Settings& s) { return settings::look(s); }
 static const Look& L(const Settings& s) { return settings::look(s); }
@@ -99,6 +101,9 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
     {"feed", "Vorschub", "Druck", 0, 240, 20, 0, " px", false, nullptr, false,
      [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
+
+    {"sdsave", "Auf SD-Karte speichern", "SD-Karte", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
+     false, [](const Settings& s) { return (int)s.sdSave; }, [](Settings& s, int v) { s.sdSave = (SdSave)v; }},
 
     {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
@@ -148,7 +153,9 @@ static String stateJson() {
   o += ",\"q\":" + String(st.queued) + ",\"pr\":" + String(st.progress) + ",\"bat\":" + String(st.battery);
   o += ",\"msg\":";
   jsonStr(o, st.messageAt && millis() - st.messageAt < 5000 ? st.message : "");
-  o += "},\"f\":[";
+  o += "},\"sd\":";
+  jsonStr(o, storage::stateText());
+  o += ",\"f\":[";
   bool first = true;
   for (const Field& f : kFields) {
     if (!first) o += ',';
@@ -226,6 +233,7 @@ static void hDo() {
   else if (a == "again") printer::reprintLast();
   else if (a == "scan") printer::startScan();
   else if (a == "forget") printer::forget();
+  else if (a == "sdcheck") storage::recheck();
   else if (a == "wifioff") g_want = false;  // Task schaltet nach der Antwort ab
   else if (a == "off") pushCmd(Cmd::PowerOff);
   else {
@@ -274,6 +282,7 @@ static void hUploadChunk() {
   HTTPUpload& up = g_srv->upload();
   switch (up.status) {
     case UPLOAD_FILE_START:
+      Serial.printf("[web] Bild-Upload startet (%s)\n", up.filename.c_str());
       freeUpload();
       g_upOverflow = false;
       g_upCap = 4 + (size_t)cfg::PRINT_WIDTH * kMaxUploadH;
@@ -289,6 +298,7 @@ static void hUploadChunk() {
       }
       break;
     case UPLOAD_FILE_ABORTED:
+      Serial.println("[web] Bild-Upload abgebrochen");
       freeUpload();
       break;
     default:
@@ -299,8 +309,10 @@ static void hUploadChunk() {
 static void hUploadDone() {
   const char* err = nullptr;
   int w = 0, h = 0;
-  if (!g_upBuf || g_upOverflow || g_upLen < 4) {
+  if (g_upOverflow) {
     err = "Bild zu groß";
+  } else if (!g_upBuf || g_upLen < 4) {
+    err = "Kein Bild angekommen";
   } else {
     w = g_upBuf[0] | (g_upBuf[1] << 8);
     h = g_upBuf[2] | (g_upBuf[3] << 8);
@@ -325,6 +337,8 @@ static void hUploadDone() {
       err = "Kamera beschäftigt";
     }
   }
+  if (err) Serial.printf("[web] Bild-Upload: %s (%u Bytes)\n", err, (unsigned)g_upLen);
+  else Serial.printf("[web] Bild vom Handy: %d x %d\n", w, h);
   freeUpload();
   if (err) {
     String o = "{\"ok\":0,\"err\":";
@@ -336,11 +350,28 @@ static void hUploadDone() {
   }
 }
 
-// Captive Portal: jede fremde Adresse (Verbindungstests von iOS/Android/Windows)
-// auf die Einstellungsseite umleiten – dann öffnet das Handy sie von selbst.
+// Verbindungstests der Handys bestehen lassen: Sonst öffnet das Handy die Seite in einem
+// Mini-Browser ("Anmelden"-Fenster), in dem "Foto wählen" nicht funktioniert. Die Seite wird
+// stattdessen über den zweiten QR-Code im richtigen Browser geöffnet.
 static void hNotFound() {
-  g_srv->sendHeader("Location", String("http://") + kIp.toString() + "/", true);
-  g_srv->send(302, "text/plain", "");
+  const String uri = g_srv->uri();
+  const String host = g_srv->hostHeader();
+  if (uri == "/hotspot-detect.html" || uri.startsWith("/library/test/success") ||
+      host.indexOf("captive.apple.com") >= 0) {  // iPhone, iPad, Mac
+    g_srv->send(200, "text/html",
+                "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+  } else if (uri == "/generate_204" || uri == "/gen_204") {  // Android, Chrome
+    g_srv->send(204, "text/plain", "");
+  } else if (uri == "/connecttest.txt") {  // Windows
+    g_srv->send(200, "text/plain", "Microsoft Connect Test");
+  } else if (uri == "/ncsi.txt") {
+    g_srv->send(200, "text/plain", "Microsoft NCSI");
+  } else if (uri == "/success.txt" || uri == "/canonical.html") {  // Firefox
+    g_srv->send(200, "text/plain", "success\n");
+  } else {  // alles andere (z. B. eine Adresse von Hand eingetippt) -> Einstellungsseite
+    g_srv->sendHeader("Location", String("http://") + kIp.toString() + "/", true);
+    g_srv->send(302, "text/plain", "");
+  }
 }
 
 // ------------------------------------------------------------ WLAN an/aus ----

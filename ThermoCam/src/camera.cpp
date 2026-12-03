@@ -112,4 +112,28 @@ uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
   return out;
 }
 
+uint8_t* captureColor(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
+  const Format fmt = s.format;
+  const bool mirror = s.mirror, flip = s.flip;
+  const img::Rect c = cropFor(fmt, fb->width, fb->height);
+  w = c.w;
+  h = c.h;
+  uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)w * h * 2, MALLOC_CAP_SPIRAM);
+  if (!out) return nullptr;
+  for (int dy = 0; dy < h; ++dy) {
+    const int sy = c.y + (flip ? h - 1 - dy : dy);
+    const uint8_t* src = fb->buf + ((size_t)sy * fb->width + c.x) * 2;
+    uint8_t* dst = out + (size_t)dy * w * 2;
+    if (!mirror) {
+      memcpy(dst, src, (size_t)w * 2);
+    } else {
+      for (int x = 0; x < w; ++x) {
+        dst[x * 2] = src[(w - 1 - x) * 2];
+        dst[x * 2 + 1] = src[(w - 1 - x) * 2 + 1];
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace cam

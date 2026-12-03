@@ -53,6 +53,9 @@ void sharpen(uint8_t* g, int w, int h, int amount, uint8_t* tmp);
 // Gibt false zurück, wenn kein Speicher für Fehlerpuffer da war.
 bool dither(uint8_t* g, int w, int h, Dither mode, uint8_t* out);
 
+// 1-Bit-Bild (0/1 pro Pixel) als BMP-Datei (1 = schwarz, 203 dpi). malloc, Aufrufer gibt frei.
+uint8_t* makeBmp1(const uint8_t* bits, int w, int h, size_t& len);
+
 // Komplette Druck-Pipeline: Tonwert -> Schärfen -> Rastern (in-place, g wird zu 0/1)
 bool process(uint8_t* g, int w, int h, const ProcParams& p);
 

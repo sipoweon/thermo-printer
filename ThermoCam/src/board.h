@@ -25,4 +25,8 @@ void setRgb(uint8_t r, uint8_t g, uint8_t b);
 bool shutterDown();                // AI-Taste gedrückt?
 bool readTouch(int& x, int& y);    // korrigierte Display-Koordinaten
 void powerOff();
+
+// Display und SD-Karte teilen sich die CS-Leitung: Zugriffe gegenseitig ausschließen
+void lockDisplay();
+void unlockDisplay();
 }  // namespace board

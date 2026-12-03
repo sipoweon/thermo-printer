@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 #include <esp_sleep.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 LGFX::LGFX() {
   {
@@ -102,7 +104,17 @@ void awPwm(int pin, uint8_t val) {
 
 namespace board {
 
+static SemaphoreHandle_t g_displayLock = nullptr;
+
+void lockDisplay() {
+  if (g_displayLock) xSemaphoreTake(g_displayLock, portMAX_DELAY);
+}
+void unlockDisplay() {
+  if (g_displayLock) xSemaphoreGive(g_displayLock);
+}
+
 bool begin() {
+  if (!g_displayLock) g_displayLock = xSemaphoreCreateMutex();
   pinMode(cfg::PIN_SHUTTER, INPUT_PULLUP);
   lgfx::i2c::init(cfg::I2C_PORT, cfg::PIN_I2C_SDA, cfg::PIN_I2C_SCL);
   delay(20);
