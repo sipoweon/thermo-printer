@@ -24,10 +24,10 @@ while r<N*N:  # Phase 2+3: Lücken füllen
     j=np.argmin(np.where(B2==0,E2,1e9)); y,x=divmod(j,N); B2[y,x]=1; E2+=kern(y,x); rank[y,x]=r; r+=1
 blue=(1+rank*255//(N*N)).astype(np.uint8)  # 1..255: Weiß bleibt weiß, Schwarz schwarz
 assert blue.min()==1 and blue.max()==255
-# Halbton: 45°, Punktzentren auf (0,0) und (5,5), Punktfunktion cos+cos. Gleichstände
+# Halbton: 45°, Punktzentren auf (0,0) und (M/2,M/2), Punktfunktion cos+cos. Gleichstände
 # innerhalb eines Punkts über den Winkel zum Zentrum auflösen (Punkt wächst rundum), beide
 # Punkte der Kachel bekommen dieselben Schwellen.
-M=10
+M=8  # gerade; Rasterweite 203 dpi / (M/sqrt 2): 8 -> ~36 lpi
 s=np.zeros((M,M))
 for y in range(M):
     for x in range(M):
@@ -51,9 +51,9 @@ out=['// Erzeugt von tools/gen_dither_tables.py, nicht von Hand ändern.','#prag
 '// Blue Noise (Void-and-Cluster, 64x64, sigma 1.5): Pixel schwarz, wenn Grauwert < Schwelle','static constexpr int kBlueN = 64;',
 'static const uint8_t kBlueNoise[64][64] = {']
 for y in range(N): out.append('    {'+','.join(str(v) for v in blue[y])+'},')
-out+=['};','','// Halbton 45°, 10x10 (zwei runde Punkte je Kachel, ~29 lpi bei 203 dpi): schwarz, wenn Grauwert < Schwelle',
-'static constexpr int kHalfN = 10;','static const uint8_t kHalftone[10][10] = {']
+lpi=round(203/(M/np.sqrt(2)))
+out+=['};','',f'// Halbton 45°, {M}x{M} (zwei runde Punkte je Kachel, ~{lpi} lpi bei 203 dpi): schwarz, wenn Grauwert < Schwelle',
+f'static constexpr int kHalfN = {M};',f'static const uint8_t kHalftone[{M}][{M}] = {{']
 for y in range(M): out.append('    {'+','.join(str(v) for v in half[y])+'},')
 out.append('};')
 open(sys.argv[1],'w').write('\n'.join(out)+'\n')
-print(half)

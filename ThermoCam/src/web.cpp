@@ -71,6 +71,7 @@ static const char* camClkName(int i) {
   static const char* n[] = {"8 MHz", "10 MHz", "16 MHz", "20 MHz"};
   return i >= 0 && i < kCamMhzCount ? n[i] : "?";
 }
+static const char* zoomName(int i) { return i ? "2×" : "1×"; }
 static const char* orientName(int i) { return settings::orientName((Orient)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
 static Look& L(Settings& s) { return settings::look(s); }
@@ -98,6 +99,8 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.exposure; }, [](Settings& s, int v) { s.exposure = (int8_t)v; }},
     {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
+    {"zoom", "Zoom", "Bild", 0, 1, 1, 0, "", false, zoomName, false,
+     [](const Settings& s) { return (int)s.zoom; }, [](Settings& s, int v) { s.zoom = v != 0; }},
     {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.mirror; }, [](Settings& s, int v) { s.mirror = v != 0; }},
     {"flip", "Kopfüber", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
@@ -137,6 +140,7 @@ static const char* fieldHint(const char* key) {
       {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
       {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
       {"exposure", "Wie hell die Kamera fotografiert (wie − ☀ + an der Kamera). Gilt für alle Looks."},
+      {"zoom", "2× = Bildmitte direkt vom Sensor, ohne Hochrechnen. Wie an der Kamera links."},
       {"format", "Vollbild = genau der Sucher. Wide = zwei Vollbilder nebeneinander, ergibt einen "
                  "langen Streifen."},
       {"orient", "Wie du die Kamera hältst. Dreht Bedienung und SD-Fotos mit."},

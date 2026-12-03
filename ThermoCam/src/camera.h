@@ -10,6 +10,9 @@ namespace cam {
 
 bool begin(uint8_t mhz = 10);  // Kameratakt (XCLK) in MHz
 bool restart(uint8_t mhz);     // neu starten (kein Bild darf gerade gehalten werden)
+// 2x-Zoom direkt am Sensor (Ausschnitt in voller Sensorauflösung). begin() setzt ihn aus den
+// Einstellungen. Nur aus dem Task aufrufen, der auch die Kamera bedient.
+bool setZoom(bool on);
 camera_fb_t* grab();  // neuestes Bild (RGB565, Big-Endian)
 void release(camera_fb_t* fb);
 // Vom Treiber verworfene, unvollständige Bilder ("cam_hal: FB-SIZE") seit dem letzten Aufruf.

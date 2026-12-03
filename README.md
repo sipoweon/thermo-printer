@@ -28,20 +28,23 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Druckformate:** **Vollbild** wie das Display (6:5 quer gehalten, 384×454, Standard),
   **Quadrat** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
   Streifen (384×908). Hochkant gehalten heißen sie 5:6 und 5:12.
-- **Acht Rasterverfahren:** Atkinson (kontrastreich), Floyd-Steinberg, Stucki (weich),
-  Sierra Lite (schnell), Blue Noise (gleichmäßig, ohne Muster), Halbton (runde Punkte wie im
+- **Sechs Rasterverfahren:** Atkinson (kontrastreich), Stucki (weiche Verläufe), Blue Noise
+  (gleichmäßig, ohne Muster), Halbton (runde Punkte wie im
   Zeitungsdruck), Bayer (Kreuzraster), Schwelle (reines Schwarzweiß).
 - **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
+- **2×-Zoom** direkt am Sensor: Die Bildmitte wird in voller Sensorauflösung gelesen, nicht
+  hochgerechnet – so scharf wie ohne Zoom.
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
 - **Letztes Bild drucken**, Testdruck, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
-  der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
+  der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
+  Bestätigung) und **Bilder vom Handy drucken**.
 - **Alle Fotos auf microSD:** jedes Foto farbig als JPG, auf Wunsch zusätzlich das gedruckte
   Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen.
 
@@ -57,8 +60,9 @@ Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
 ```
    [☰]    ● MX06    [− ☀ +]     ← Belichtung (Sonne = Belichtung, kein Zoom)
                         +1        ← aktuelle Korrektur (nur wenn nicht 0)
+   [1x]                           ← Zoom 1x / 2x
 
-   [‹]     ••• Atkinson      [›]
+   [‹]    •••• Atkinson      [›]
 ```
 
 Hochkant steht der Druckerstatus in der zweiten Zeile links.
@@ -72,12 +76,19 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
 | **− ☀ +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
+| **1x / 2x** links | Zoom umschalten (auch: Menü → Bild & Druck, Handy-Seite) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
 
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
+
+**Zoom 2x:** Der Sensor (GC2145) hat 1600 × 1200 Pixel. Ohne Zoom liest die Kamera die Mitte
+1280 × 960 und verkleinert sie auf 640 × 480. Mit Zoom liest sie nur die Mitte 640 × 480,
+dafür ohne Verkleinerung. Das Bild wird also nicht hochgerechnet und ist so scharf wie
+ohne Zoom (eher etwas schärfer, bei wenig Licht etwas mehr Rauschen). Umgestellt wird direkt
+am Sensor, deshalb kann beim Umschalten ein Bild kurz zucken.
 
 **Akku des Druckers:** Neben dem Druckernamen erscheint ein Batteriesymbol. Drucker der
 V5X-Familie (z. B. MXW01) melden den Füllstand in Prozent, das Symbol zeigt ihn an. Die
@@ -138,27 +149,27 @@ Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **
 ### Looks
 
 Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
-Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Die Kamera hat drei Look-Plätze, ab
-Werk „Atkinson“, „Blue Noise“ und „Halbton“. Idee: Am Handy (Tab **Looks**) probierst du die
-acht Rasterverfahren durch und stellst sie ein – der Sucher zeigt die Wirkung live – und
-legst deine drei Favoriten auf die Plätze. Unterwegs wechselst du dann ohne Handy mit ‹ ›.
+Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Die Kamera hat vier Look-Plätze, ab
+Werk „Atkinson“, „Stucki“, „Blue Noise“ und „Halbton“. Idee: Am Handy (Tab **Looks**)
+probierst du die Rasterverfahren durch und stellst sie ein – der Sucher zeigt die Wirkung
+live – und legst deine vier Favoriten auf die Plätze. Unterwegs wechselst du dann ohne Handy mit ‹ ›.
 
 Der Name eines Looks folgt seinem Raster: Wählst du für „Atkinson“ das Raster Stucki, heißt
 der Look danach „Stucki“. Sobald du selbst einen Namen vergibst, bleibt der.
 
 | Raster | Wirkung |
 |---|---|
-| Atkinson | kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
-| Floyd-Steinberg | genaue Grautöne, feines Korn, teils „Würmer“ in Flächen |
-| Stucki | Fehler auf 12 Nachbarn verteilt: weichste Verläufe, etwas weniger scharf |
-| Sierra Lite | sehr schnell, ähnlich Floyd-Steinberg, etwas gröber |
+| Atkinson | gibt nur 6/8 des Rundungsfehlers weiter: kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
+| Stucki | ganzer Fehler auf 12 Nachbarn verteilt: genaue Grautöne, weichste Verläufe, etwas weniger scharf |
 | Blue Noise | gleichmäßiges Korn ohne Muster und Würmer, wie Filmkorn |
-| Halbton | runde Punkte im 45°-Raster (~29 lpi) wie im Zeitungsdruck – Retro |
+| Halbton | runde Punkte im 45°-Raster (~36 lpi) wie im Zeitungsdruck – Retro |
 | Bayer | sichtbares Kreuzraster, sehr ruhig in Flächen |
 | Schwelle | nur Schwarz und Weiß, für Text und Grafik |
 
 Blue Noise und Halbton sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
-(`ThermoCam/src/dither_tables.h`).
+(`ThermoCam/src/dither_tables.h`). Floyd-Steinberg und Sierra Lite gibt es nicht mehr: Auf
+dem Thermopapier sahen sie fast aus wie Stucki. Gespeicherte Looks mit diesen Rastern werden
+beim Update zu Stucki.
 
 **Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → Look, dort zweimal
 tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
@@ -290,8 +301,9 @@ Board (z. B. ein Monitor). Den Port in `platformio_local.ini` als
 
 ### Tests am PC
 
-Protokoll und Bildverarbeitung sind plattformunabhängig und werden am PC getestet –
-die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft:
+Protokoll, Bildverarbeitung und das Übernehmen alter Einstellungen sind
+plattformunabhängig und werden am PC getestet – die Pakete werden gegen die Bytefolgen der
+Reverse-Engineering-Projekte geprüft:
 
 ```bash
 ./test/host/run.sh

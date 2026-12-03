@@ -9,16 +9,14 @@
 
 namespace img {
 
-// Reihenfolge nicht ändern (steht so in den gespeicherten Einstellungen), Neues hinten an
+// Gespeichert in den Einstellungen: Reihenfolge nur mit Migration ändern (settings.cpp)
 enum class Dither : uint8_t {
-  Atkinson = 0,
-  FloydSteinberg,
-  Bayer,
-  Threshold,
-  Stucki,      // Fehlerverteilung auf 12 Nachbarn: weich, wenig Würmer
-  SierraLite,  // sehr schnelle Fehlerverteilung (3 Nachbarn)
-  BlueNoise,   // Schwellenmatrix ohne Muster (Void-and-Cluster)
-  Halftone,    // runde Punkte wie im Zeitungsdruck (45°)
+  Atkinson = 0,  // 6/8 des Fehlers an 6 Nachbarn: kontrastreich, Lichter reißen aus
+  Stucki,        // voller Fehler an 12 Nachbarn: ruhigste Verläufe
+  BlueNoise,     // Schwellenmatrix ohne Muster (Void-and-Cluster)
+  Halftone,      // runde Punkte wie im Zeitungsdruck (45°)
+  Bayer,         // Kreuzraster
+  Threshold,     // reines Schwarzweiß
   COUNT
 };
 const char* ditherName(Dither d);

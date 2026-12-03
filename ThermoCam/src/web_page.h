@@ -73,6 +73,7 @@ background:var(--bar);border-radius:999px;padding:5px}
 .evm svg{width:24px;height:24px;stroke:var(--acc);fill:none;stroke-width:2;stroke-linecap:round}
 .evm .val{font-size:20px;min-width:34px;text-align:left}
 .evl{color:var(--dim);font-size:12px;text-align:center}
+.zseg{width:236px;margin:14px auto 0}
 .fh{color:var(--dim);font-size:12.5px;margin-top:3px;line-height:1.35}
 .row>.fh{flex-basis:100%;margin-top:-4px}.row.wrap{flex-wrap:wrap}
 #shoot{display:block;margin:26px auto 8px;width:104px;height:104px;border-radius:50%;border:5px solid var(--text);
@@ -113,6 +114,7 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
     <div class="evm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><div class="val" id="evv">0</div></div>
     <button class="rnd" id="evp" aria-label="Heller">+</button></div>
   <div class="evl">Belichtung: dunkler − / + heller</div>
+  <div class="seg zseg" id="zseg"><button data-z="0">1×</button><button data-z="1">2× Zoom</button></div>
   <button id="shoot" data-a="shoot" aria-label="Foto auslösen"><span></span></button>
   <div class="quick">
     <button class="qb" data-a="again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5"/></svg>Letztes Bild drucken</button>
@@ -125,7 +127,7 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <section id="t-look">
   <h2>Look</h2>
   <div class="seg" id="lookseg"></div>
-  <div class="hint">Drei Plätze für die Kamera (‹ ›). Raster wählen, einstellen, die Wirkung siehst du live im Sucher. Der Name folgt dem Raster, bis du selbst einen vergibst.</div>
+  <div class="hint">Vier Plätze für die Kamera (‹ ›). Raster wählen, einstellen, die Wirkung siehst du live im Sucher. Der Name folgt dem Raster, bis du selbst einen vergibst.</div>
   <div class="card" id="lookcard"></div>
   <div class="btns"><button class="btn wide" id="lreset">Look zurücksetzen</button></div>
 </section>
@@ -250,6 +252,7 @@ function show(s){S=s;
     seg.querySelectorAll('button').forEach((b,i)=>{b.textContent=pf.o[i];b.classList.toggle('on',i==pf.v);b.onclick=()=>send(pf,i)})}
   if(F.dither)$('#ldith').textContent=F.dither.o[F.dither.v];
   if(F.exposure)$('#evv').textContent=txt(F.exposure,F.exposure.v);
+  if(F.zoom)$$('#zseg button').forEach(b=>b.classList.toggle('on',+b.dataset.z===F.zoom.v));
   const p=s.p;let t=p.st;if(p.name)t=p.name+' · '+p.st;
   if(p.st==='Druckt'&&p.pr>=0)t+=' '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' wartet';if(p.bat>=0)t+=' · Akku '+p.bat+'%';else if(p.low)t+=' · Akku schwach!';
   $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
@@ -260,6 +263,7 @@ setInterval(poll,1500);poll();
 function stepKey(k,d){if(!S)return;const f=S.f.find(x=>x.k===k);if(!f)return;const c=ctl[k];
   let n=c.v+d;if(k==='preset')n=(n+f.o.length)%f.o.length;else n=Math.max(f.min,Math.min(f.max,n));send(f,n)}
 $('#lprev').onclick=()=>stepKey('preset',-1);$('#lnext').onclick=()=>stepKey('preset',1);
+$$('#zseg button').forEach(b=>b.onclick=()=>{const f=S&&S.f.find(x=>x.k==='zoom');if(f)send(f,+b.dataset.z)});
 $('#evm').onclick=()=>stepKey('exposure',-1);$('#evp').onclick=()=>stepKey('exposure',1);
 $('#lreset').onclick=async()=>{const n=$('#lname').textContent||'Look';
   if(!confirm('Bildeinstellungen von „'+n+'“ auf Werkswerte zurücksetzen? Ein selbst vergebener Name bleibt.'))return;

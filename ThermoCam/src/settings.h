@@ -20,7 +20,7 @@ enum class SdSave : uint8_t { Off = 0, Photo, Both, COUNT };
 enum class Orient : uint8_t { Hoch = 0, Quer, COUNT };
 
 // Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
-// Drei Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
+// Vier Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
 struct Look {
   char name[16];
   img::Dither dither;
@@ -30,14 +30,16 @@ struct Look {
   uint8_t sharpen;    // 0..3
   bool autoLevel;
 };
-constexpr int kLooks = 3;
+constexpr int kLooks = 4;
 
+// Ab v14. Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
 struct Settings {
-  uint8_t version = 13;
+  uint8_t version = 14;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       // Namen = Rasterverfahren; wechselt das Raster, wandert der Name mit (setDither)
       {"Atkinson", img::Dither::Atkinson, 0, 1, 12, 1, true},
+      {"Stucki", img::Dither::Stucki, 0, 2, 12, 1, true},
       {"Blue Noise", img::Dither::BlueNoise, 0, 3, 11, 2, true},
       {"Halbton", img::Dither::Halftone, 1, 0, 13, 0, true},
   };
@@ -53,12 +55,12 @@ struct Settings {
   char printerAddr[18] = "";   // gespeicherter Drucker (leer = automatisch)
   uint8_t printerAddrType = 0;
   char printerName[24] = "";
-  SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
-  bool fastCam = true;           // bis v9: Kameratakt (ersetzt durch camMhz)
-  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in Blenden, -3..+3 (ab v9)
+  SdSave sdSave = SdSave::Both;
+  int8_t exposure = 0;           // Belichtungskorrektur in Blenden, -3..+3
   Orient orient = Orient::Quer;
   bool shutterSound = true;
-  uint8_t camMhz = 20;           // neu in v10: Kameratakt (8, 10, 16 oder 20 MHz)
+  uint8_t camMhz = 20;           // Kameratakt (8, 10, 16 oder 20 MHz)
+  bool zoom = false;             // 2x: Ausschnitt direkt vom Sensor (kein Hochrechnen)
 };
 
 // Wählbare Kameratakte: ganzzahlige Teiler von 80 MHz (kein Taktzittern)

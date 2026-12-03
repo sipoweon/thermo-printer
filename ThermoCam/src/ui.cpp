@@ -83,6 +83,7 @@ static bool g_dirty = true;
 static float g_lo = 0, g_hi = 255;  // geglättete Auto-Level-Werte
 static bool g_controls = false;     // Bedienelemente eingeblendet (Start im Vollbild)
 static bool g_shootRequest = false;
+static bool g_shotRemote = false;   // vom Handy ausgelöst: Licht blitzt kurz als Bestätigung
 static uint32_t g_freezeUntil = 0;  // nach dem Auslösen kurz Standbild
 static uint32_t g_flashUntil = 0;
 static int g_shotCount = 0;
@@ -540,6 +541,7 @@ static void buildMenu() {
        [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
       {Kind::Value, "Abreißrand", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
+      {Kind::Toggle, "Zoom 2x", [] { return onOff(S().zoom); }, [](int) { S().zoom = !S().zoom; }},
       {Kind::Toggle, "Spiegeln", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
       {Kind::Toggle, "Kopfüber", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
 
@@ -1006,6 +1008,7 @@ static void serviceWeb() {
           applyLightSetting();
         }
         g_shootRequest = true;
+        g_shotRemote = true;
         break;
       case web::Cmd::TestPrint: testPrint(); break;
       case web::Cmd::Feed: feedPaper(); break;
@@ -1058,6 +1061,12 @@ static void serviceWeb() {
     lastLight = s.light;
     applyLightSetting();
   }
+  static bool lastZoom = s.zoom;  // cam::begin() hat den Zoom schon gesetzt
+  if (s.zoom != lastZoom && g_cameraOk) {
+    lastZoom = s.zoom;
+    cam::setZoom(lastZoom);
+    cam::release(cam::grab());  // Bild aus dem Umschalten verwerfen
+  }
 }
 
 // ------------------------------------------------------- Kamera-Ansicht ----
@@ -1072,6 +1081,7 @@ static constexpr int CB_L = 46, CB_TOP = 40;
 static constexpr int CB_HIT = 32;  // großzügige Touch-Fläche
 static int cbRX() { return VW() - 46; }
 static int cbBot() { return VH() - 40; }
+static int zoomY() { return (CB_TOP + cbBot()) / 2 + (VW() > VH() ? 0 : 10); }  // hochkant unter dem Status
 static bool landscape() { return VW() > VH(); }
 
 // Belichtung: eine Kapsel [− ☀ +], damit − / + nicht nach Zoom aussehen
@@ -1194,13 +1204,20 @@ static void drawControls() {
   const int lx = CB_L + CB_R + 6, lw = rx - CB_R - 6 - lx;  // Platz zwischen den Pfeilen
   pill(lx, bot - 19, lw, 38, C_BAR);
   for (int i = 0; i < kLooks; ++i)
-    canvas.fillCircle(VW() / 2 - 8 + i * 8, bot - 9, 2, i == s.preset % kLooks ? C_ACCENT : C_DIM);
+    canvas.fillCircle(VW() / 2 - (kLooks - 1) * 4 + i * 8, bot - 9, 2, i == s.preset % kLooks ? C_ACCENT : C_DIM);
   canvas.setFont(F_MED);
   canvas.setClipRect(lx + 6, bot - 19, lw - 12, 38);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
   canvas.drawString(settings::look(s).name, VW() / 2, bot + 7);
   canvas.clearClipRect();
+
+  // links in der Mitte: Zoom 1x / 2x
+  roundButton(CB_L, zoomY(), CB_R);
+  if (s.zoom) canvas.drawCircle(CB_L, zoomY(), CB_R, C_ACCENT);
+  canvas.setFont(F_MED);
+  canvas.setTextColor(s.zoom ? C_ACCENT : C_TEXT);
+  canvas.drawString(s.zoom ? "2x" : "1x", CB_L, zoomY() + 1);
 }
 
 // Taste wird gehalten: "Ausschalten" mit Fortschritt
@@ -1337,6 +1354,15 @@ static void shoot(camera_fb_t*& fb) {
     }
   }
   g_shotFromButton = false;
+  // Fernauslöser: nach der Aufnahme kurz blitzen, damit man vor der Kamera sieht, dass
+  // ausgelöst wurde (beim Blitz-Modus hat es ohnehin geblitzt)
+  if (g_shotRemote && s.light != Light::Flash) {
+    const bool on = s.light == Light::On;
+    board::setLight(!on);
+    delay(120);
+    board::setLight(on);
+  }
+  g_shotRemote = false;
   g_freezeUntil = millis() + 350;
   g_flashUntil = millis() + 90;
 }
@@ -1354,6 +1380,10 @@ static void cameraTap(int x, int y) {
     changeExposure(-1);
   } else if (hitCircle(x, y, evPlusX(), CB_TOP, EV_HIT)) {
     changeExposure(+1);
+  } else if (hitCircle(x, y, CB_L, zoomY(), CB_HIT)) {
+    S().zoom = !S().zoom;  // Kamera stellt serviceWeb() um
+    settings::markDirty();
+    toast(S().zoom ? "Zoom 2x" : "Zoom aus");
   } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
   } else if (hitCircle(x, y, rx, bot, CB_HIT)) {
@@ -1508,6 +1538,7 @@ void loop() {
     } else if (g_shootRequest && !g_cameraOk) {
       g_shootRequest = false;
       g_shotFromButton = false;
+      g_shotRemote = false;
       toast("Keine Kamera");
     }
     if (!frozen) renderCameraFrame(fb);

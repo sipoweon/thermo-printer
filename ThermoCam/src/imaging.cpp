@@ -11,11 +11,9 @@ namespace img {
 const char* ditherName(Dither d) {
   switch (d) {
     case Dither::Atkinson: return "Atkinson";
-    case Dither::FloydSteinberg: return "Floyd-St.";
     case Dither::Bayer: return "Bayer";
     case Dither::Threshold: return "Schwelle";
     case Dither::Stucki: return "Stucki";
-    case Dither::SierraLite: return "Sierra Lite";
     case Dither::BlueNoise: return "Blue Noise";
     case Dither::Halftone: return "Halbton";
     default: return "?";
@@ -269,44 +267,6 @@ void ditherRow(const uint8_t* g, int w, int y, Dither mode, int16_t* e[3], uint8
     case Dither::Halftone: {
       const uint8_t* m = kHalftone[y % kHalfN];
       for (int x = 0, c = 0; x < w; ++x, c = (c + 1 == kHalfN ? 0 : c + 1)) out[x] = g[x] < m[c] ? 1 : 0;
-      return;
-    }
-    case Dither::FloydSteinberg: {
-      int16_t* e0 = e[0];
-      int16_t* e1 = e[1];
-      const bool ltr = (y & 1) == 0;  // Serpentine
-      for (int i = 0; i < w; ++i) {
-        const int x = ltr ? i : (w - 1 - i);
-        const int v = g[x] + e0[x + 2];
-        const bool black = v < 128;
-        out[x] = black ? 1 : 0;
-        const int err = v - (black ? 0 : 255);
-        const int d = ltr ? 1 : -1;
-        e0[x + 2 + d] += (int16_t)((err * 7) / 16);
-        e1[x + 2 - d] += (int16_t)((err * 3) / 16);
-        e1[x + 2] += (int16_t)((err * 5) / 16);
-        e1[x + 2 + d] += (int16_t)(err / 16);
-      }
-      rotateErr(e, w, 2);
-      return;
-    }
-    case Dither::SierraLite: {  //   X 2 / 1 1 0  (/4), Serpentine
-      int16_t* e0 = e[0];
-      int16_t* e1 = e[1];
-      const bool ltr = (y & 1) == 0;
-      for (int i = 0; i < w; ++i) {
-        const int x = ltr ? i : (w - 1 - i);
-        const int v = g[x] + e0[x + 2];
-        const bool black = v < 128;
-        out[x] = black ? 1 : 0;
-        const int err = v - (black ? 0 : 255);
-        const int d = ltr ? 1 : -1;
-        const int16_t q = (int16_t)(err / 4);
-        e0[x + 2 + d] += (int16_t)(err / 2);
-        e1[x + 2 - d] += q;
-        e1[x + 2] += q;
-      }
-      rotateErr(e, w, 2);
       return;
     }
     case Dither::Stucki: {  //  X 8 4 / 2 4 8 4 2 / 1 2 4 2 1  (/42), Serpentine

@@ -108,7 +108,31 @@ bool begin(uint8_t mhz) {
     if (s->set_gain_ctrl) s->set_gain_ctrl(s, 1);
     if (s->set_aec2) s->set_aec2(s, 1);
   }
+  setZoom(settings::get().zoom);
   return true;
+}
+
+// Zoom über das Sensorfenster des GC2145 (1600x1200). Der Treiber liest für VGA die Mitte
+// 1280x960 und halbiert sie (Register 0x99 = 0x22). Für 2x lesen wir stattdessen die Mitte
+// 640x480 ohne Verkleinerung: echte Sensorpixel, nichts wird hochgerechnet. Die Werte
+// entsprechen set_framesize() im Treiber (gc2145.c, SUBSAMPLE_MODE).
+bool setZoom(bool on) {
+  sensor_t* s = esp_camera_sensor_get();
+  if (!s || !s->set_reg || s->id.PID != GC2145_PID) return false;
+  const uint16_t winW = on ? 640 : 1280, winH = on ? 480 : 960;
+  const uint16_t row = (1200 - winH) / 2, col = (1600 - winW) / 2;
+  const uint8_t regs[][2] = {
+      {0xfe, 0x00},  // Registerseite 0
+      {0x09, (uint8_t)(row >> 8)},  {0x0a, (uint8_t)row},
+      {0x0b, (uint8_t)(col >> 8)},  {0x0c, (uint8_t)col},
+      {0x0d, (uint8_t)((winH + 8) >> 8)},  {0x0e, (uint8_t)(winH + 8)},
+      {0x0f, (uint8_t)((winW + 16) >> 8)}, {0x10, (uint8_t)(winW + 16)},
+      {0x99, on ? (uint8_t)0x11 : (uint8_t)0x22},  // Verkleinerung 1/1 bzw. 1/2
+  };
+  bool ok = true;
+  for (const auto& r : regs) ok &= s->set_reg(s, r[0], 0xff, r[1]) >= 0;
+  for (int reg = 0x9b; reg <= 0xa2; ++reg) ok &= s->set_reg(s, reg, 0xff, 0x00) >= 0;
+  return ok;
 }
 
 bool restart(uint8_t mhz) {
