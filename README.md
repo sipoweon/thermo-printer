@@ -361,6 +361,10 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   alle 10–20 s kurze Bildfehler). Zeigt das Bild Streifen oder Aussetzer, ausschalten. Bei
   wenig Licht wird jede Kamera langsamer (längere Belichtung). Im seriellen Monitor steht
   alle 5 s, wo die Zeit pro Bild bleibt, und jeder Ruckler (`[ui] Ruckler bei … s`).
+  Unvollständige Kamerabilder verwirft der Treiber; sie erscheinen gesammelt als
+  `[ui] Kamera: N unvollständige Bilder verworfen`. (Die Einzelmeldungen `cam_hal: FB-SIZE`
+  werden unterdrückt – ihre Ausgabe über den seriellen Port blockierte den Kamera-Task und
+  löste Serien weiterer Fehlbilder und sekundenlange Hänger aus.)
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Die AI-Taste weckt bei „gedrückt“
   (LOW). Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die

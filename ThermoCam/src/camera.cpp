@@ -4,9 +4,69 @@
 
 #include "config.h"
 
+#if defined(ESP_PLATFORM)
+#include <esp_attr.h>
+#include <esp_rom_sys.h>
+#include <esp_rom_uart.h>
+#endif
+
 namespace cam {
 
+// --- Meldungen über unvollständige Bilder zählen statt ausgeben --------------------------
+// Der Kamera-Treiber schreibt "cam_hal: FB-SIZE: ..." per ROM-printf direkt auf den UART
+// (aktives Warten, ~2.5 ms pro Zeile bei 115200 Baud) – und zwar aus dem Kamera-Task, der in
+// dieser Zeit die nächsten DMA-Stücke (12 Zeilen ≈ 2.5 ms) kopieren müsste. Folge: Das
+// nächste Bild ist wieder unvollständig, die nächste Meldung folgt, die Vorschau hängt.
+// Dieser Filter auf der ROM-Ausgabe verwirft Zeilen, die mit "cam_hal: FB-" beginnen, und
+// zählt sie; alles andere geht unverändert an den UART.
+static volatile uint32_t g_badFrames = 0;
+#if defined(ESP_PLATFORM)
+static DRAM_ATTR const char kDrop[] = "cam_hal: FB-";
+static constexpr int kDropLen = sizeof(kDrop) - 1;
+static DRAM_ATTR int g_held = 0;  // so viele Zeichen von kDrop zurückgehalten
+static DRAM_ATTR bool g_lineStart = true, g_dropping = false;
+
+static void IRAM_ATTR out(char c) { esp_rom_output_tx_one_char((uint8_t)c); }
+
+static void IRAM_ATTR filterPutc(char c) {
+  if (g_dropping) {
+    if (c == '\n') {
+      g_dropping = false;
+      g_lineStart = true;
+    }
+    return;
+  }
+  if (g_held > 0) {
+    if (c == kDrop[g_held]) {
+      if (++g_held == kDropLen) {
+        g_held = 0;
+        g_dropping = true;
+        g_badFrames = g_badFrames + 1;
+      }
+      return;
+    }
+    for (int i = 0; i < g_held; ++i) out(kDrop[i]);  // doch keine Kamera-Meldung
+    g_held = 0;
+  } else if (g_lineStart && c == kDrop[0]) {
+    g_held = 1;
+    g_lineStart = false;
+    return;
+  }
+  out(c);
+  g_lineStart = c == '\n';
+}
+#endif
+
+uint32_t takeBadFrames() {
+  const uint32_t n = g_badFrames;
+  g_badFrames = g_badFrames - n;
+  return n;
+}
+
 bool begin(bool fast) {
+#if defined(ESP_PLATFORM)
+  esp_rom_install_channel_putc(1, filterPutc);  // nach Serial.begin() (das setzt den UART-putc)
+#endif
   camera_config_t c = {};
   c.pin_pwdn = -1;
   c.pin_reset = -1;

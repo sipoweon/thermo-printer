@@ -424,8 +424,10 @@ static bool connectTo(const NimBLEAddress& addr, const std::string& name) {
 static void scan(uint32_t ms) {
   NimBLEScan* s = NimBLEDevice::getScan();
   s->setActiveScan(true);
+  // 40 % Funkzeit statt 80 %: lässt Core 0 Luft für den Kamera-Task (sonst häufen sich
+  // unvollständige Kamerabilder, solange kein Drucker verbunden ist)
   s->setInterval(100);
-  s->setWindow(80);
+  s->setWindow(40);
   NimBLEScanResults res = s->getResults(ms, false);
   Found tmp[16];
   int n = 0;
@@ -643,7 +645,14 @@ static void task(void*) {
       }
       if ((int32_t)(millis() - nextTry) >= 0) {
         autoConnect();
-        if (!g_connected) nextTry = millis() + 3000;
+        // Drucker aus/außer Reichweite: Pausen wachsen bis 15 s (Funk, Akku, Kamera)
+        static uint32_t backoff = 3000;
+        if (!g_connected) {
+          nextTry = millis() + backoff;
+          backoff = std::min<uint32_t>(15000, backoff + 3000);
+        } else {
+          backoff = 3000;
+        }
       } else {
         setState(State::Searching);
         vTaskDelay(pdMS_TO_TICKS(100));

@@ -1111,6 +1111,15 @@ static void drawToast() {
 // Zeitmessung der Vorschau (Mittelwerte im seriellen Monitor alle 5 s)
 static uint32_t g_tWait, g_tProc, g_tPush, g_tN;
 static uint32_t g_lastFrameUs = 0;  // Ruckler erkennen (Abstand der Vorschaubilder)
+static const char* printerStateName() {
+  switch (printer::status().state) {
+    case printer::State::Searching: return "sucht";
+    case printer::State::Connecting: return "verbindet";
+    case printer::State::Ready: return "bereit";
+    case printer::State::Printing: return "druckt";
+    default: return "aus";
+  }
+}
 
 static void renderCameraFrame(camera_fb_t* fb) {
   const Settings& s = settings::get();
@@ -1339,9 +1348,10 @@ void loop() {
     const uint32_t wait = micros() - t0;
     g_tWait += wait;
     if (g_lastFrameUs && t0 - g_lastFrameUs > 250000 && !g_shootRequest && millis() > g_freezeUntil + 300)
-      Serial.printf("[ui] Ruckler bei %lu s: %lu ms seit dem letzten Bild (Kamera warten %lu ms)\n",
+      Serial.printf("[ui] Ruckler bei %lu s: %lu ms seit dem letzten Bild (Kamera warten %lu ms, "
+                    "Drucker: %s)\n",
                     (unsigned long)(millis() / 1000), (unsigned long)((t0 - g_lastFrameUs) / 1000),
-                    (unsigned long)(wait / 1000));
+                    (unsigned long)(wait / 1000), printerStateName());
     g_lastFrameUs = t0;
     const bool frozen = millis() < g_freezeUntil;
     if (g_shootRequest && fb) {
@@ -1373,6 +1383,9 @@ void loop() {
                     temperatureRead(),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+      if (const uint32_t bad = cam::takeBadFrames())
+        Serial.printf("[ui] Kamera: %u unvollständige Bilder verworfen (Drucker: %s)\n",
+                      (unsigned)bad, printerStateName());
       if (g_tN) {  // wo die Zeit pro Bild bleibt (ms)
         const float n = g_tN * 1000.0f;
         Serial.printf("[ui] pro Bild: Kamera warten %.1f | Bild berechnen %.1f | Display %.1f ms "
