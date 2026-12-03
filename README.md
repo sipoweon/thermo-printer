@@ -101,9 +101,11 @@ Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem klei
 Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
-loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf; ein Druck
-auf die AI-Taste startet sie wieder. Das Druckbild einer langen Betätigung wird nicht
-gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
+loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf. Zum
+Einschalten die AI-Taste kurz drücken: Die Kamera startet beim **Loslassen**. Den Druck
+erkennt der stromsparende ULP-Coprozessor. GPIO0 ist der Boot-Pin, wäre er beim Neustart
+noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
+Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
 **Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menü →
 Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
@@ -372,11 +374,16 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   (`[ui] Kamera: N unvollständige Bilder verworfen`). Die Einzelmeldungen `cam_hal: FB-SIZE`
   des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
   Kamera-Task zusätzlich.
-- **Kamera geht nach dem Ausschalten sofort wieder an:** Die AI-Taste weckt bei „gedrückt“
-  (LOW). Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
+- **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 mindestens
+  zweimal im Abstand von 20 ms LOW war und dann wieder HIGH ist. Ein externer Taster muss
+  gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
+- **AI-Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
+  `[board] aus (Tiefschlaf, …)` und nach dem Einschalten `[board] mit der AI-Taste
+  eingeschaltet`. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
+  Taste neu gestartet. Dann Reset drücken.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
-  Flash-Modus. Kurz Reset drücken. Beim Aufwachen aus dem Tiefschlaf passiert das nicht.
+  Flash-Modus. Kurz Reset drücken.
 - **Kein Auslöseton:** Menü → Kamera → **Auslöseton** an? Im seriellen Monitor darf kein
   `[sound] I2S-Start fehlgeschlagen` stehen.
 

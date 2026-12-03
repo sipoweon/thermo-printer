@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
+#include <soc/rtc_cntl_reg.h>
+#include <soc/rtc_io_reg.h>
+#include <ulp.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -116,6 +119,9 @@ void unlockDisplay() {
 
 bool begin() {
   if (!g_displayLock) g_displayLock = xSemaphoreCreateMutex();
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_ULP)
+    Serial.println("[board] mit der AI-Taste eingeschaltet");
+  rtc_gpio_deinit((gpio_num_t)cfg::PIN_SHUTTER);  // nach dem Tiefschlaf wieder normaler GPIO
   pinMode(cfg::PIN_SHUTTER, INPUT_PULLUP);
   lgfx::i2c::init(cfg::I2C_PORT, cfg::PIN_I2C_SDA, cfg::PIN_I2C_SCL);
   delay(20);
@@ -178,21 +184,66 @@ void setSpeaker(bool on) {
   if (g_awOk) awBit(REG_OUT0 + cfg::AW_MUTE / 8, cfg::AW_MUTE % 8, !on);
 }
 
+// Wecken über den ULP-Coprozessor statt direkt über GPIO0 (ext0): GPIO0 ist der
+// Boot-Pin. Weckt ihn das Drücken selbst, ist er beim Neustart noch LOW und der ESP32
+// bleibt im Flash-Modus hängen (Display bleibt dunkel, nur Reset hilft). Der ULP schaut
+// alle 20 ms nach der Taste und weckt erst nach dem Loslassen.
+static constexpr uint32_t ULP_VAR = 100;  // Zähler (Wort im RTC-Speicher, hinter dem Programm)
+
+static bool armUlpWake() {
+  const int io = rtc_io_number_get((gpio_num_t)cfg::PIN_SHUTTER);
+  if (io < 0) return false;
+  const uint32_t bit = RTC_GPIO_IN_NEXT_S + io;
+  const ulp_insn_t prog[] = {
+      I_MOVI(R3, ULP_VAR),
+      I_RD_REG(RTC_GPIO_IN_REG, bit, bit),  // R0 = Pegel der Taste
+      M_BG(1, 0),                           // HIGH = nicht gedrückt
+      I_LD(R1, R3, 0),                      // gedrückt: mitzählen
+      I_ADDI(R1, R1, 1),
+      I_ST(R1, R3, 0),
+      I_HALT(),
+      M_LABEL(1),
+      I_LD(R0, R3, 0),
+      M_BG(2, 1),                           // mindestens 2× gedrückt gesehen -> wecken
+      I_MOVI(R1, 0),                        // sonst Störung: Zähler zurück
+      I_ST(R1, R3, 0),
+      I_HALT(),
+      M_LABEL(2),
+      I_WAKE(),
+      I_END(),                              // ULP-Timer aus
+      I_HALT(),
+  };
+  size_t n = sizeof(prog) / sizeof(prog[0]);
+  if (ulp_process_macros_and_load(0, prog, &n) != ESP_OK || n >= ULP_VAR) return false;
+  RTC_SLOW_MEM[ULP_VAR] = 0;
+  rtc_gpio_init((gpio_num_t)cfg::PIN_SHUTTER);
+  rtc_gpio_set_direction((gpio_num_t)cfg::PIN_SHUTTER, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);
+  rtc_gpio_pulldown_dis((gpio_num_t)cfg::PIN_SHUTTER);
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // RTC-GPIO lesbar halten
+  ulp_set_wakeup_period(0, 20000);
+  if (esp_sleep_enable_ulp_wakeup() != ESP_OK || ulp_run(0) != ESP_OK) return false;
+  return true;
+}
+
 void powerOff() {
   setBacklight(0);
   setLight(false);
   setRgb(0, 0, 0);
   setSpeaker(false);
   if (g_awOk) awBit(REG_OUT0 + cfg::AW_POWER / 8, cfg::AW_POWER % 8, false);
-  // Geweckt wird bei LOW an GPIO0: erst loslassen, sonst sofort wieder an
+  // Erst loslassen, sonst zählt der ULP das Halten zum Ausschalten als neuen Druck
   while (shutterDown()) delay(10);
   delay(50);  // Prellen abwarten
-  Serial.println("[board] aus (Tiefschlaf, AI-Taste weckt)");
+  if (armUlpWake()) {
+    Serial.println("[board] aus (Tiefschlaf, AI-Taste drücken und loslassen weckt)");
+  } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)
+    Serial.println("[board] aus (Tiefschlaf, ULP nicht verfügbar, Wecken über GPIO0)");
+    rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);
+    rtc_gpio_pulldown_dis((gpio_num_t)cfg::PIN_SHUTTER);
+    esp_sleep_enable_ext0_wakeup((gpio_num_t)cfg::PIN_SHUTTER, 0);
+  }
   Serial.flush();
-  // Pull-up im Tiefschlaf selbst halten (unabhängig von der abgeschalteten Peripherie)
-  rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);
-  rtc_gpio_pulldown_dis((gpio_num_t)cfg::PIN_SHUTTER);
-  esp_sleep_enable_ext0_wakeup((gpio_num_t)cfg::PIN_SHUTTER, 0);
   esp_deep_sleep_start();
 }
 
