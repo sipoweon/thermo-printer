@@ -113,6 +113,15 @@ static bool isV5XOnlyName(const std::string& name) {
   return false;
 }
 
+// Modelle, die nachweislich V5G sprechen (spart die V5X-Probe beim Verbinden)
+static bool isV5GName(const std::string& name) {
+  static const char* kNames[] = {"MX06"};  // C15 toy instant ("Fun Print")
+  const std::string u = upper(name);
+  for (const char* n : kNames)
+    if (u == n) return true;
+  return false;
+}
+
 // --------------------------------------------------------- BLE-Rückrufe ----
 static void onNotify(NimBLERemoteCharacteristic*, uint8_t* d, size_t n, bool) {
   const int fc = tp::flowControl(d, n);
@@ -296,6 +305,10 @@ static tp::Family detectFamily(const std::string& name) {
   const ProtoChoice forced = settings::get().protocol;
   if (forced == ProtoChoice::V5G) return tp::Family::V5G;
   if (forced == ProtoChoice::V5X) return tp::Family::V5X;
+  if (isV5GName(name)) {
+    writeCtrl(tp::v5g::kConnectQuery, sizeof tp::v5g::kConnectQuery);
+    return tp::Family::V5G;
+  }
   if (isV5XOnlyName(name)) {
     writeCtrl(tp::v5x::kConnectInit, sizeof tp::v5x::kConnectInit);
     return tp::Family::V5X;
@@ -452,6 +465,7 @@ static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
   p.blackening = j.density;
   p.energy = energyFor(j.density);
+  p.speed = j.speed;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
   // Kurz auf Statusmeldungen (Papier leer etc.) warten

@@ -28,6 +28,7 @@ struct Job {
   img::ProcParams proc;
   uint8_t density = 3;      // 1..5
   uint8_t feedRows = 80;    // leere Zeilen am Ende
+  uint8_t speed = 22;       // V5G-Motortempo (BD), größer = langsamer
   bool preDithered = false; // gray enthält bereits 0/1
 };
 

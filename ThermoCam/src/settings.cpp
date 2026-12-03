@@ -13,7 +13,8 @@ Settings& get() { return g_settings; }
 
 void load() {
   Preferences p;
-  if (!p.begin("thermocam", true)) return;
+  // read-write öffnen: beim allerersten Start existiert der Namensraum noch nicht
+  if (!p.begin("thermocam", false)) return;
   Settings tmp;
   if (p.getBytesLength("s") == sizeof(Settings)) {
     p.getBytes("s", &tmp, sizeof(Settings));
@@ -55,6 +56,23 @@ const char* lightName(Light l) {
     case Light::Flash: return "Blitz";
     case Light::On: return "Dauer";
     default: return "?";
+  }
+}
+
+const char* speedName(Speed s) {
+  switch (s) {
+    case Speed::Fast: return "Schnell";
+    case Speed::Normal: return "Normal";
+    case Speed::Slow: return "Langsam";
+    default: return "?";
+  }
+}
+
+uint8_t speedValue(Speed s) {
+  switch (s) {
+    case Speed::Fast: return 10;
+    case Speed::Slow: return 40;
+    default: return 22;
   }
 }
 

@@ -80,6 +80,7 @@ struct JobParams {
   uint16_t energy = 10000;  // Heizenergie (Befehl AF), 0 = nicht senden
   int density = -1;         // optionaler F2-Befehl (1..200), -1 = aus
   int paperPackets = 1;     // Anzahl A1-"Papier"-Befehle am Ende
+  uint8_t speed = 10;       // Befehl BD vor dem Bild: Motor-Schrittzeit, größer = langsamer
 };
 
 // Komplette Befehlsfolge eines Druckauftrags (wie die Original-App).

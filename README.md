@@ -99,6 +99,14 @@ pio device monitor
 
 AI-Taste (= BOOT/GPIO0) gedrückt halten, kurz Reset drücken, loslassen, erneut hochladen.
 
+**macOS:** Der USB-Seriell-Chip des Boards ist ein **WCH CH340** (USB-ID `1a86:7522`). Diese
+Variante braucht den WCH-Treiber („CH34XSER_MAC" von wch-ic.com): `CH34xVCPDriver.app` in
+den Ordner *Programme* legen, öffnen, *Install*, dann unter *Systemeinstellungen → Allgemein →
+Anmeldeobjekte & Erweiterungen → Treibererweiterungen* freigeben und neu starten. Danach
+erscheint das Board als `/dev/cu.wchusbserial…`. Ein `/dev/cu.usbmodem…` ist **nicht** das
+Board (z. B. ein Monitor). Den Port in `platformio.ini` als `upload_port`/`monitor_port`
+eintragen.
+
 ### Tests am PC
 
 Protokoll und Bildverarbeitung sind plattformunabhängig und werden am PC getestet –
@@ -121,8 +129,9 @@ die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft
 4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
    `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
 
-**Bitte melde mir den BLE-Namen deines C15 und das erkannte Protokoll** – dann trage ich
-ihn fest ein.
+Getestet: Der **C15 toy instant meldet sich als `MX06` und spricht V5G** (MTU 248,
+Druck eines Hochformat-Fotos ≈ 2,7 s). `MX06` ist fest als V5G eingetragen, die Probe
+beim Verbinden entfällt.
 
 ## Recherche: Wie funktionieren die „Fun Print"-Drucker?
 
@@ -138,7 +147,7 @@ CRC-8: Polynom 0x07, Startwert 0, nur über die Nutzdaten. Bildzeilen haben 384 
 
 **V5G** (Präfix `51 78`, klassische Cat Printer):
 `A3` Status → `A4` Schwärzung (0x31–0x35) → `A6` „Lattice"-Start → `AF` Energie →
-`BE 00` Bildmodus → `BD` Vorschub → je Zeile ein `A2`-Paket → `BD` → `A1` →
+`BE 00` Bildmodus → `BD` Motortempo → je Zeile ein `A2`-Paket → `BD` → `A1` →
 `A6` „Lattice"-Ende → `A3`. Flusskontrolle: Notification `AE 10` = Pause, `AE 00` = weiter.
 Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
 
@@ -204,6 +213,10 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   „Drucker suchen". Im seriellen Monitor erscheinen Verbindungsversuche.
 - **Druck bricht ab / Streifen:** Die Senderate steht in `ThermoCam/src/printer.cpp`
   (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
+- **Papier bleibt stecken / Motor rutscht durch** (dickes oder Sticker-Papier):
+  Menü → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
+  Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
+  Monitor (`Gedruckt (x s)`).
 - **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
 
 ## Projektstruktur

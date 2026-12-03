@@ -106,6 +106,7 @@ static printer::Job* newJob(uint8_t* gray, int w, int h) {
   const Settings& s = settings::get();
   j->density = s.density;
   j->feedRows = s.feedRows;
+  j->speed = settings::speedValue(s.speed);
   return j;
 }
 
@@ -156,8 +157,8 @@ static void testPrint() {
   snprintf(line, sizeof line, "%s  (%s)", st.name, tp::familyName(st.family));
   spr.drawString(line, 8, 40);
   const Settings& s = settings::get();
-  snprintf(line, sizeof line, "Dichte %d  Raster %s  Gamma %.1f", s.density,
-           img::ditherName(s.dither), s.gamma10 / 10.0f);
+  snprintf(line, sizeof line, "Dichte %d  %s  Tempo %s", s.density,
+           img::ditherName(s.dither), settings::speedName(s.speed));
   spr.drawString(line, 8, 62);
   // Graukeil
   for (int x = 0; x < W; ++x) {
@@ -235,6 +236,8 @@ static void buildMenu() {
       {"Druckdichte", [] { return String(S().density); }, [](int d) { clampAddU(S().density, d, 1, 5); }},
       {"Vorschub", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
+      {"Drucktempo", [] { return String(settings::speedName(S().speed)); },
+       [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
       {"Licht", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
       {"Spiegeln", [] { return String(S().mirror ? "An" : "Aus"); }, [](int) { S().mirror = !S().mirror; }},

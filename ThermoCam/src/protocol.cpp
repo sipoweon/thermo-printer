@@ -188,8 +188,8 @@ Bytes buildJob(const Raster& r, const JobParams& p) {
     appendPacket(out, F, 0xAF, e, 2);
   }
   appendPacket(out, F, 0xBE, &zero, 1);  // Bildmodus (1 = Text)
-  const uint8_t feedPre = 0x0A;
-  appendPacket(out, F, 0xBD, &feedPre, 1);
+  const uint8_t speed = p.speed ? p.speed : 0x0A;
+  appendPacket(out, F, 0xBD, &speed, 1);
 
   uint8_t line[256];
   for (int y = 0; y < r.height; ++y) {
