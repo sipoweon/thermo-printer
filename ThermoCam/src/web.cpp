@@ -89,7 +89,7 @@ static const Field kFields[] = {
     {"autolevel", "Auto-Kontrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)L(s).autoLevel; }, [](Settings& s, int v) { L(s).autoLevel = v != 0; }},
 
-    {"exposure", "Belichtung (Blenden)", "Bild", -4, 4, 1, 2, "", false, nullptr, false,
+    {"exposure", "Belichtung (Blenden)", "Bild", -2, 2, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.exposure; }, [](Settings& s, int v) { s.exposure = (int8_t)v; }},
     {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
@@ -116,7 +116,7 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
-    {"fastcam", "Schnelle Vorschau (20 MHz)", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
+    {"fastcam", "Schnelle Vorschau (16 MHz)", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.fastCam; }, [](Settings& s, int v) { s.fastCam = v != 0; }},
     {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },

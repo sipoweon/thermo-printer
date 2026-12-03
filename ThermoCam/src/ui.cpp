@@ -47,6 +47,38 @@ static void pushCanvas() {
   board::unlockDisplay();
 }
 
+// Ausrichtung: Der Canvas wird dauerhaft gedreht (gilt nur fürs Zeichnen, nicht für
+// pushSprite und den direkten Pufferzugriff des Suchers). Kamera und Display drehen sich
+// gemeinsam, das Sucherbild steht also immer richtig; gedreht werden alle Bedienelemente,
+// Menüs und die Touch-Koordinaten.
+static int VW() { return canvas.width(); }  // Größe der (evtl. gedrehten) Ansicht
+static int VH() { return canvas.height(); }
+
+static uint8_t viewRotation() {
+  switch (settings::get().orient) {
+    case Orient::QuerLinks: return 1;   // Oberkante der Ansicht = rechter Displayrand
+    case Orient::QuerRechts: return 3;  // Oberkante der Ansicht = linker Displayrand
+    default: return 0;
+  }
+}
+
+// Touch (Display hochkant) -> Koordinaten der Ansicht
+static void toView(int& x, int& y) {
+  const int px = x, py = y;
+  switch (viewRotation()) {
+    case 1:
+      x = py;
+      y = cfg::LCD_W - 1 - px;
+      break;
+    case 3:
+      x = cfg::LCD_H - 1 - py;
+      y = px;
+      break;
+    default: break;
+  }
+}
+
+
 enum class Screen { Camera, Menu, Edit, Printers, Remote };
 static Screen g_screen = Screen::Camera;
 static bool g_cameraOk = false;
@@ -76,9 +108,7 @@ static uint32_t g_btnDownAt = 0;
 static bool g_btnArmed = true;        // nach dem Einschalten erst loslassen
 static bool g_shotFromButton = false;  // Druck/Speichern erst beim Loslassen
 static bool g_speakerOn = false;
-static bool g_evOpen = false;          // Belichtungs-Leiste eingeblendet
-static constexpr int EV_MIN = -4, EV_MAX = 4;  // Belichtungskorrektur in halben Blenden
-static uint32_t g_evAt = 0;
+static constexpr int EV_MIN = -2, EV_MAX = 2;  // Belichtungskorrektur in ganzen Blenden
 
 // Handy-Verbindung
 static uint32_t g_remoteViews0 = 0;  // Seitenaufrufe beim Öffnen des QR-Bildschirms
@@ -344,8 +374,6 @@ static void feedPaper() {
 // bleibt mindestens so weit vom Rand weg, dass es vollständig sichtbar ist.
 static constexpr int TITLE_H = 46;
 
-static constexpr int CB_R_ICON = 22;  // = Radius der runden Kamera-Knöpfe
-
 static void pill(int x, int y, int w, int h, uint16_t c) { canvas.fillRoundRect(x, y, w, h, h / 2, c); }
 
 static void roundButton(int cx, int cy, int r) {
@@ -365,23 +393,6 @@ static void menuIcon(int cx, int cy, uint16_t c) {
   for (int i = -1; i <= 1; ++i) canvas.fillRoundRect(cx - 10, cy - 2 + i * 7, 20, 4, 2, c);
 }
 
-// Belichtungskorrektur: "+/−" mit Schrägstrich, bei Korrektur der Wert (orange)
-static void evIcon(int cx, int cy, int ev) {
-  if (!ev) {
-    canvas.fillRect(cx - 11, cy - 7, 9, 3, C_TEXT);  // +
-    canvas.fillRect(cx - 8, cy - 10, 3, 9, C_TEXT);
-    canvas.fillRect(cx + 2, cy + 5, 9, 3, C_TEXT);  // −
-    for (int t = 0; t < 2; ++t) canvas.drawLine(cx + 7 + t, cy - 11, cx - 7 + t, cy + 11, C_TEXT);
-    return;
-  }
-  canvas.drawCircle(cx, cy, CB_R_ICON, C_ACCENT);
-  canvas.drawCircle(cx, cy, CB_R_ICON - 1, C_ACCENT);
-  canvas.setFont(F_MED);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-  canvas.setTextColor(C_ACCENT);
-  canvas.drawString(settings::exposureText(ev).c_str(), cx, cy + 1);
-}
-
 static void plusMinus(int cx, int cy, bool plus, uint16_t c) {
   canvas.fillRoundRect(cx - 14, cy - 3, 28, 6, 3, c);
   if (plus) canvas.fillRoundRect(cx - 3, cy - 14, 6, 28, 3, c);
@@ -393,8 +404,8 @@ static bool hitCircle(int x, int y, int cx, int cy, int r) {
 
 // Kopfzeile: "‹ Zurück" als großer Knopf links, Titel rechts
 static void drawTitle(const char* title) {
-  canvas.fillRect(0, 0, cfg::LCD_W, TITLE_H, C_BG);
-  canvas.drawFastHLine(18, TITLE_H - 1, cfg::LCD_W - 36, C_BAR2);
+  canvas.fillRect(0, 0, VW(), TITLE_H, C_BG);
+  canvas.drawFastHLine(18, TITLE_H - 1, VW() - 36, C_BAR2);
   pill(30, 9, 86, 30, C_BAR);
   chevron(45, 24, -1, 5, C_ACCENT);  // Die Schrift hat kein "‹" -> selbst zeichnen
   canvas.setFont(F_MED);
@@ -403,7 +414,7 @@ static void drawTitle(const char* title) {
   canvas.drawString("Zurück", 55, 24);
   canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-  canvas.drawString(title, cfg::LCD_W - 30, 24);
+  canvas.drawString(title, VW() - 30, 24);
 }
 static bool titleBackHit(int x, int y) { return y < TITLE_H && x < 130; }
 
@@ -562,21 +573,21 @@ static int menuContentH() {
   return h + MENU_BOTTOM_PAD;
 }
 
-static int menuMaxScroll() { return std::max(0, menuContentH() - (cfg::LCD_H - TITLE_H)); }
+static int menuMaxScroll() { return std::max(0, menuContentH() - (VH() - TITLE_H)); }
 
 static void drawMenu() {
   canvas.fillScreen(C_BG);
   int y = TITLE_H + 4 - g_menuScroll;
   for (const MenuItem& it : g_items) {
     const int h = itemH(it);
-    if (y + h > TITLE_H && y < cfg::LCD_H) {
+    if (y + h > TITLE_H && y < VH()) {
       if (it.kind == Kind::Header) {
         canvas.setFont(F_SMALL);
         canvas.setTextColor(C_DIM);
         canvas.setTextDatum(lgfx::textdatum_t::bottom_left);
         canvas.drawString(it.label, 24, y + h - 5);
       } else {
-        canvas.fillRoundRect(14, y + 3, cfg::LCD_W - 28, h - 6, 10, C_BAR);
+        canvas.fillRoundRect(14, y + 3, VW() - 28, h - 6, 10, C_BAR);
         canvas.setFont(F_MED);
         canvas.setTextDatum(lgfx::textdatum_t::middle_left);
         canvas.setTextColor(it.kind == Kind::Action ? C_ACCENT : C_TEXT);
@@ -584,9 +595,9 @@ static void drawMenu() {
         if (it.value) {
           canvas.setTextDatum(lgfx::textdatum_t::middle_right);
           canvas.setTextColor(it.kind == Kind::Toggle && it.value() == "Aus" ? C_DIM : C_ACCENT);
-          canvas.drawString(it.value().c_str(), cfg::LCD_W - 26, y + h / 2);
+          canvas.drawString(it.value().c_str(), VW() - 26, y + h / 2);
         } else {
-          chevron(cfg::LCD_W - 32, y + h / 2, +1, 5, C_DIM);
+          chevron(VW() - 32, y + h / 2, +1, 5, C_DIM);
         }
       }
     }
@@ -626,49 +637,52 @@ static void menuTap(int x, int y) {
 }
 
 // ------------------------------------------------- Wert ändern (− / +) ----
-static constexpr int EDIT_BTN_Y = 150, EDIT_BTN_H = 64;
-static constexpr int EDIT_DONE_Y = 234;
+static constexpr int EDIT_BTN_H = 64;
+static int editBtnY() { return VH() - 134; }  // hochkant 150, quer 106
+static int editDoneY() { return VH() - 50; }
 
 static void drawEdit() {
   canvas.fillScreen(C_BG);
   if (g_editIdx < 0 || g_editIdx >= (int)g_items.size()) return;
   const MenuItem& it = g_items[g_editIdx];
-  const int cx = cfg::LCD_W / 2;
+  const int cx = VW() / 2, by = editBtnY(), dy = editDoneY();
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   // Wert groß
+  const int vy = TITLE_H + (by - TITLE_H) / 2 - (it.look ? 8 : 0);
   canvas.setFont(F_BIG);
   canvas.setTextColor(C_ACCENT);
-  canvas.drawString(it.value().c_str(), cx, 92);
+  canvas.drawString(it.value().c_str(), cx, vy);
   if (it.look) {
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_DIM);
     char line[40];
     snprintf(line, sizeof line, "im Look \"%s\"", LK().name);
-    canvas.drawString(line, cx, 122);
+    canvas.drawString(line, cx, vy + 26);
   }
   // − und +
-  canvas.fillRoundRect(24, EDIT_BTN_Y, 92, EDIT_BTN_H, 14, C_BAR);
-  canvas.fillRoundRect(124, EDIT_BTN_Y, 92, EDIT_BTN_H, 14, C_BAR);
-  plusMinus(70, EDIT_BTN_Y + EDIT_BTN_H / 2, false, C_TEXT);
-  plusMinus(170, EDIT_BTN_Y + EDIT_BTN_H / 2, true, C_TEXT);
+  canvas.fillRoundRect(cx - 96, by, 92, EDIT_BTN_H, 14, C_BAR);
+  canvas.fillRoundRect(cx + 4, by, 92, EDIT_BTN_H, 14, C_BAR);
+  plusMinus(cx - 50, by + EDIT_BTN_H / 2, false, C_TEXT);
+  plusMinus(cx + 50, by + EDIT_BTN_H / 2, true, C_TEXT);
   // Fertig
-  pill(60, EDIT_DONE_Y, 120, 34, C_ACCENT);
+  pill(cx - 60, dy, 120, 34, C_ACCENT);
   canvas.setFont(F_MED);
   canvas.setTextColor(C_BG);
-  canvas.drawString("Fertig", cx, EDIT_DONE_Y + 17);
+  canvas.drawString("Fertig", cx, dy + 17);
   drawTitle(it.label);
 }
 
 static void editTap(int x, int y) {
-  if (titleBackHit(x, y) || (y >= EDIT_DONE_Y - 6 && x > 40 && x < 200)) {
+  const int cx = VW() / 2, by = editBtnY();
+  if (titleBackHit(x, y) || (y >= editDoneY() - 6 && x > cx - 80 && x < cx + 80)) {
     g_screen = Screen::Menu;
     settings::markDirty();
     g_dirty = true;
     return;
   }
   if (g_editIdx < 0 || g_editIdx >= (int)g_items.size()) return;
-  if (y >= EDIT_BTN_Y - 10 && y < EDIT_BTN_Y + EDIT_BTN_H + 10) {
-    g_items[g_editIdx].change(x < cfg::LCD_W / 2 ? -1 : +1);
+  if (y >= by - 10 && y < by + EDIT_BTN_H + 10 && x > cx - 106 && x < cx + 106) {
+    g_items[g_editIdx].change(x < cx ? -1 : +1);
     settings::markDirty();
     g_dirty = true;
   }
@@ -677,8 +691,9 @@ static void editTap(int x, int y) {
 // ------------------------------------------------------- Druckerauswahl ----
 static printer::Found g_found[16];
 static int g_foundN = 0;
-static constexpr int PR_TOP = TITLE_H + 26, PR_ROW = 42, PR_ROWS = 4;
-static constexpr int PR_BTN_Y = 238;
+static constexpr int PR_TOP = TITLE_H + 26, PR_ROW = 40;
+static int prBtnY() { return VH() - 46; }
+static int prRows() { return (prBtnY() - 4 - PR_TOP) / PR_ROW; }  // hochkant 4, quer 3
 
 static void drawPrinters() {
   canvas.fillScreen(C_BG);
@@ -687,12 +702,13 @@ static void drawPrinters() {
   canvas.setFont(F_SMALL);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_DIM);
-  canvas.drawString(running ? "Suche läuft ... (5 s)" : "Antippen zum Verbinden", cfg::LCD_W / 2,
+  canvas.drawString(running ? "Suche läuft ... (5 s)" : "Antippen zum Verbinden", VW() / 2,
                     TITLE_H + 13);
-  for (int i = 0; i < g_foundN && i < PR_ROWS; ++i) {
+  const int rows = prRows(), btnY = prBtnY();
+  for (int i = 0; i < g_foundN && i < rows; ++i) {
     const int y = PR_TOP + i * PR_ROW;
     const printer::Found& f = g_found[i];
-    canvas.fillRoundRect(14, y, cfg::LCD_W - 28, PR_ROW - 6, 10, C_BAR);
+    canvas.fillRoundRect(14, y, VW() - 28, PR_ROW - 6, 10, C_BAR);
     canvas.setFont(F_MED);
     canvas.setTextDatum(lgfx::textdatum_t::middle_left);
     canvas.setTextColor(f.likely ? C_TEXT : C_DIM);
@@ -702,22 +718,22 @@ static void drawPrinters() {
     canvas.setTextColor(f.likely ? C_OK : C_DIM);
     char sub[16];
     snprintf(sub, sizeof sub, "%s%d", f.likely ? "✓ " : "", f.rssi);
-    canvas.drawString(sub, cfg::LCD_W - 26, y + (PR_ROW - 6) / 2);
+    canvas.drawString(sub, VW() - 26, y + (PR_ROW - 6) / 2);
   }
   if (!running && g_foundN == 0) {
     canvas.setFont(F_MED);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
     canvas.setTextColor(C_TEXT);
-    canvas.drawString("Nichts gefunden.", cfg::LCD_W / 2, 130);
+    canvas.drawString("Nichts gefunden.", VW() / 2, (TITLE_H + btnY) / 2 - 12);
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_DIM);
-    canvas.drawString("Drucker an? Fun-Print-App zu?", cfg::LCD_W / 2, 154);
+    canvas.drawString("Drucker an? Fun-Print-App zu?", VW() / 2, (TITLE_H + btnY) / 2 + 12);
   }
-  pill(50, PR_BTN_Y, 140, 34, running ? C_BAR : C_ACCENT);
+  pill(VW() / 2 - 70, btnY, 140, 34, running ? C_BAR : C_ACCENT);
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(running ? C_DIM : C_BG);
-  canvas.drawString("Neu suchen", cfg::LCD_W / 2, PR_BTN_Y + 17);
+  canvas.drawString("Neu suchen", VW() / 2, btnY + 17);
   drawTitle("Drucker");
 }
 
@@ -726,12 +742,12 @@ static void printersTap(int x, int y) {
     openMenu();
     return;
   }
-  if (y >= PR_BTN_Y - 6) {
+  if (y >= prBtnY() - 6) {
     if (!printer::scanRunning()) printer::startScan();
     return;
   }
   const int idx = (y - PR_TOP) / PR_ROW;
-  if (y >= PR_TOP && idx < g_foundN && idx < PR_ROWS) {
+  if (y >= PR_TOP && idx < g_foundN && idx < prRows()) {
     printer::choose(g_found[idx]);
     toast("Verbinde mit %s", g_found[idx].name);
     goCamera();
@@ -739,47 +755,98 @@ static void printersTap(int x, int y) {
 }
 
 // ------------------------------------------------------ Handy-Verbindung ----
-static constexpr int RM_BTN_Y = 238, RM_BTN_H = 34;
+// Hochkant: QR-Code oben, Text darunter, Knöpfe unten nebeneinander.
+// Quer: QR-Code links, Text und Knöpfe (untereinander) rechts daneben.
+static constexpr int RM_BTN_H = 34;
+struct RemoteLayout {
+  int qx, qy, q;     // QR-Code
+  int tx, ty;        // Textmitte (oben)
+  bool narrow;       // Text in schmaler Spalte (quer)
+  int b1x, b1y, b2x, b2y, bw;  // Knöpfe "Kamera" und "WLAN aus"
+};
+static RemoteLayout remoteLayout() {
+  RemoteLayout l;
+  if (VW() > VH()) {
+    l.q = 150;
+    l.qx = 16;
+    l.qy = TITLE_H + 6;
+    l.narrow = true;
+    l.tx = (l.qx + l.q + VW() - 12) / 2;
+    l.ty = TITLE_H + 6;
+    l.bw = 92;
+    l.b1x = l.b2x = l.tx - l.bw / 2;
+    l.b2y = VH() - 48;
+    l.b1y = l.b2y - RM_BTN_H - 8;
+  } else {
+    l.q = 150;
+    l.qx = (VW() - l.q) / 2;
+    l.qy = TITLE_H + 2;
+    l.narrow = false;
+    l.tx = VW() / 2;
+    l.ty = TITLE_H + l.q + 6;
+    l.bw = 82;
+    l.b1y = l.b2y = VH() - 46;
+    l.b1x = VW() / 2 - 2 - l.bw;
+    l.b2x = VW() / 2 + 2;
+  }
+  return l;
+}
 
 static void drawRemote() {
   canvas.fillScreen(C_BG);
   canvas.setTextDatum(lgfx::textdatum_t::top_center);
-  const int cx = cfg::LCD_W / 2;
+  const RemoteLayout l = remoteLayout();
   if (!web::active()) {
     canvas.setFont(F_MED);
     canvas.setTextColor(web::failed() ? C_ERR : C_DIM);
-    canvas.drawString(web::failed() ? "WLAN-Start fehlgeschlagen" : "WLAN startet ...", cx, 120);
+    canvas.drawString(web::failed() ? "WLAN-Fehler" : "WLAN startet ...", VW() / 2, VH() / 2 - 40);
   } else {
     // Schritt 1: WLAN-QR (Handy-Kamera verbindet direkt). Schritt 2: Adresse der Seite.
     const bool joined = web::clients() > 0;
     char qr[96];
     if (joined) snprintf(qr, sizeof qr, "%s", web::url());
     else snprintf(qr, sizeof qr, "WIFI:T:WPA;S:%s;P:%s;;", web::ssid(), web::password());
-    const int Q = 150;
-    canvas.qrcode(qr, (cfg::LCD_W - Q) / 2, TITLE_H + 2, Q, 1, true);
-    const int y = TITLE_H + Q + 6;
+    canvas.qrcode(qr, l.qx, l.qy, l.q, 1, true);
     canvas.setFont(F_SMALL);
-    canvas.setTextColor(C_TEXT);
-    if (!joined) {
-      canvas.drawString("1. WLAN: mit Handy-Kamera scannen", cx, y);
-      canvas.setTextColor(C_DIM);
-      char line[64];
-      snprintf(line, sizeof line, "%s · %s", web::ssid(), web::password());
-      canvas.drawString(line, cx, y + 15);
+    int y = l.ty;
+    auto line = [&](const char* t, uint16_t c) {
+      canvas.setTextColor(c);
+      canvas.drawString(t, l.tx, y);
+      y += 15;
+    };
+    if (l.narrow) {  // schmale Spalte rechts vom Code
+      canvas.setFont(F_MED);
+      canvas.setTextColor(C_TEXT);
+      canvas.drawString(joined ? "2. Seite" : "1. WLAN", l.tx, y);
+      y += 22;
+      canvas.setFont(F_SMALL);
+      line("mit Handy-", C_TEXT);
+      line("Kamera scannen", C_TEXT);
+      y += 4;
+      if (joined) {
+        line("192.168.4.1", C_DIM);
+      } else {
+        line(web::ssid(), C_DIM);
+        line(web::password(), C_DIM);
+      }
+    } else if (!joined) {
+      line("1. WLAN: mit Handy-Kamera scannen", C_TEXT);
+      char t[64];
+      snprintf(t, sizeof t, "%s · %s", web::ssid(), web::password());
+      line(t, C_DIM);
     } else {
-      canvas.drawString("2. Jetzt diesen Code scannen", cx, y);
-      canvas.setTextColor(C_DIM);
-      canvas.drawString("http://192.168.4.1", cx, y + 15);
+      line("2. Jetzt diesen Code scannen", C_TEXT);
+      line("http://192.168.4.1", C_DIM);
     }
   }
   // Zur Kamera | WLAN aus
-  pill(36, RM_BTN_Y, 82, RM_BTN_H, C_BAR);
-  pill(122, RM_BTN_Y, 82, RM_BTN_H, C_BAR);
+  pill(l.b1x, l.b1y, l.bw, RM_BTN_H, C_BAR);
+  pill(l.b2x, l.b2y, l.bw, RM_BTN_H, C_BAR);
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString("Kamera", 77, RM_BTN_Y + RM_BTN_H / 2);
-  canvas.drawString("WLAN aus", 163, RM_BTN_Y + RM_BTN_H / 2);
+  canvas.drawString("Kamera", l.b1x + l.bw / 2, l.b1y + RM_BTN_H / 2);
+  canvas.drawString("WLAN aus", l.b2x + l.bw / 2, l.b2y + RM_BTN_H / 2);
   drawTitle("Handy");
 }
 
@@ -788,14 +855,16 @@ static void remoteTap(int x, int y) {
     openMenu();
     return;
   }
-  if (y >= RM_BTN_Y - 8) {
-    if (x < cfg::LCD_W / 2) {
-      goCamera();  // WLAN bleibt an
-    } else {
-      web::stop();
-      toast("WLAN aus");
-      openMenu();
-    }
+  const RemoteLayout l = remoteLayout();
+  auto hit = [&](int bx, int by) {
+    return x >= bx - 6 && x < bx + l.bw + 6 && y >= by - 8 && y < by + RM_BTN_H + 8;
+  };
+  if (hit(l.b1x, l.b1y)) {
+    goCamera();  // WLAN bleibt an
+  } else if (hit(l.b2x, l.b2y)) {
+    web::stop();
+    toast("WLAN aus");
+    openMenu();
   }
 }
 
@@ -846,7 +915,7 @@ static void serviceWeb() {
   if (settings::get().fastCam != lastFast) {
     lastFast = settings::get().fastCam;
     g_cameraOk = cam::restart(lastFast);
-    toast(g_cameraOk ? (lastFast ? "Kamera: 20 MHz" : "Kamera: 10 MHz") : "Kamera-Fehler");
+    toast(g_cameraOk ? (lastFast ? "Kamera: 16 MHz" : "Kamera: 10 MHz") : "Kamera-Fehler");
   }
   // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
   static uint8_t lastLcd = 0;
@@ -863,60 +932,36 @@ static void serviceWeb() {
 }
 
 // ------------------------------------------------------- Kamera-Ansicht ----
-// Bedienelemente (eingeblendet):
-//      [☰]        ● MX06        [±]     ± = Belichtungskorrektur
-//
-//                Vollbild
+// Bedienelemente (eingeblendet), quer (Standard):
+//      [☰]    ● MX06    [−][+]     − / + = Belichtungskorrektur
+//                         +1       (Wert nur, wenn nicht 0)
 //
 //      [‹]     ••• Natürlich     [›]
-//
-// Querformat: Kamera und Display drehen sich gemeinsam, das Sucherbild stimmt also
-// immer. Gedreht werden nur Bedienelemente, Hinweise und die Touch-Koordinaten
-// (Rotation des Canvas gilt nur fürs Zeichnen, nicht für pushSprite).
-static int VW() { return canvas.width(); }  // Größe der (evtl. gedrehten) Ansicht
-static int VH() { return canvas.height(); }
-
-static uint8_t viewRotation() {
-  switch (settings::get().orient) {
-    case Orient::QuerLinks: return 1;   // Oberkante der Ansicht = rechter Displayrand
-    case Orient::QuerRechts: return 3;  // Oberkante der Ansicht = linker Displayrand
-    default: return 0;
-  }
-}
-
-// Touch (Display hochkant) -> Koordinaten der Ansicht
-static void toView(int& x, int& y) {
-  const int px = x, py = y;
-  switch (viewRotation()) {
-    case 1:
-      x = py;
-      y = cfg::LCD_W - 1 - px;
-      break;
-    case 3:
-      x = cfg::LCD_H - 1 - py;
-      y = px;
-      break;
-    default: break;
-  }
-}
-
-static constexpr int CB_R = CB_R_ICON;  // Radius der runden Knöpfe
+// Hochkant steht der Druckerstatus in der zweiten Zeile links.
+static constexpr int CB_R = 22;  // Radius der runden Knöpfe
 static constexpr int CB_L = 46, CB_TOP = 40;
 static constexpr int CB_HIT = 32;  // großzügige Touch-Fläche
 static int cbRX() { return VW() - 46; }
 static int cbBot() { return VH() - 40; }
+static bool landscape() { return VW() > VH(); }
 
-static constexpr uint32_t EV_SHOW_MS = 4000;  // Leiste blendet sich danach aus
-static constexpr int EV_H = 44;
-static int evBarW() { return std::min(VW() - 32, 216); }
-static int evBarX() { return (VW() - evBarW()) / 2; }
-static int evBarY() { return CB_TOP + CB_R + 12; }
+static constexpr int EV_R = 20, EV_HIT = 22;
+static int evPlusX() { return VW() - 44; }
+static int evMinusX() { return VW() - 88; }
+
+// Platz für den Druckerstatus
+struct StatusArea {
+  int x0, x1, y;
+  bool center;
+};
+static StatusArea statusArea() {
+  if (landscape()) return {CB_L + CB_R + 8, evMinusX() - EV_R - 8, 8, true};
+  return {24, 124, CB_TOP + CB_R + 8, false};
+}
 
 static void changeExposure(int d) {
   clampAdd(S().exposure, d, EV_MIN, EV_MAX);
   settings::markDirty();
-  g_evOpen = true;
-  g_evAt = millis();
 }
 
 // Taste lange halten = ausschalten
@@ -940,11 +985,25 @@ static void drawControls() {
   const printer::Status st = printer::status();
   const Settings& s = settings::get();
 
-  // oben: Menü, Status, Belichtung
+  // oben: Menü, Status, Belichtung − / +
   roundButton(CB_L, CB_TOP, CB_R);
   menuIcon(CB_L, CB_TOP, web::active() ? C_ACCENT : C_TEXT);
-  roundButton(cbRX(), CB_TOP, CB_R);
-  evIcon(cbRX(), CB_TOP, s.exposure);
+  const int ev = s.exposure, mx = evMinusX(), px = evPlusX();
+  roundButton(mx, CB_TOP, EV_R);
+  roundButton(px, CB_TOP, EV_R);
+  const uint16_t cm = ev > EV_MIN ? C_TEXT : C_DIM, cp = ev < EV_MAX ? C_TEXT : C_DIM;
+  canvas.fillRoundRect(mx - 8, CB_TOP - 2, 16, 4, 2, cm);
+  canvas.fillRoundRect(px - 8, CB_TOP - 2, 16, 4, 2, cp);
+  canvas.fillRoundRect(px - 2, CB_TOP - 8, 4, 16, 2, cp);
+  if (ev) {  // aktuelle Korrektur unter den Knöpfen
+    const int bx = (mx + px) / 2, by = CB_TOP + EV_R + 13;
+    canvas.fillRoundRect(bx - 18, by - 10, 36, 20, 10, C_BAR);
+    canvas.drawRoundRect(bx - 18, by - 10, 36, 20, 10, C_ACCENT);
+    canvas.setFont(F_SMALL);
+    canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.setTextColor(C_ACCENT);
+    canvas.drawString(settings::exposureText(ev).c_str(), bx, by + 1);
+  }
 
   uint16_t dot = C_WARN;
   char txt[32];
@@ -964,20 +1023,22 @@ static void drawControls() {
   const int qw = st.queued > 0 ? 18 : 0;  // Warteschlange als kleine Zahl im Kreis
   const bool bat = st.state == printer::State::Ready && hasBattery(st);
   const int bw = bat ? BAT_W + 8 : 0;
-  const int sw = std::min(VW() - 140, (int)canvas.textWidth(txt) + 26 + qw + bw);
-  const int sx = (VW() - sw) / 2;
-  pill(sx, 8, sw, 24, C_BAR);
-  canvas.fillCircle(sx + 12, 20, 4, dot);
-  canvas.setClipRect(sx + 20, 8, sw - 24 - qw - bw, 24);
+  const StatusArea sa = statusArea();
+  const int sw = std::min(sa.x1 - sa.x0, (int)canvas.textWidth(txt) + 26 + qw + bw);
+  const int sx = sa.center ? (sa.x0 + sa.x1 - sw) / 2 : sa.x0;
+  const int sy = sa.y, cy = sy + 12;
+  pill(sx, sy, sw, 24, C_BAR);
+  canvas.fillCircle(sx + 12, cy, 4, dot);
+  canvas.setClipRect(sx + 20, sy, sw - 24 - qw - bw, 24);
   canvas.setTextDatum(lgfx::textdatum_t::middle_left);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString(txt, sx + 21, 20);
+  canvas.drawString(txt, sx + 21, cy);
   canvas.clearClipRect();
-  if (bat) batteryIcon(sx + sw - 8 - qw - BAT_W, 20, st);
+  if (bat) batteryIcon(sx + sw - 8 - qw - BAT_W, cy, st);
   if (qw) {
-    canvas.fillCircle(sx + sw - 14, 20, 8, C_BLUE);
+    canvas.fillCircle(sx + sw - 14, cy, 8, C_BLUE);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-    canvas.drawString(String(std::min<int>(st.queued, 9)).c_str(), sx + sw - 14, 20);
+    canvas.drawString(String(std::min<int>(st.queued, 9)).c_str(), sx + sw - 14, cy);
   }
 
   // unten: Look wechseln
@@ -997,49 +1058,6 @@ static void drawControls() {
   canvas.setTextColor(C_TEXT);
   canvas.drawString(settings::look(s).name, VW() / 2, bot + 7);
   canvas.clearClipRect();
-}
-
-// Leiste unter dem ±-Knopf:  ( − )   Belichtung +0.5   ( + )
-//                                    ' ' ' ' | ' ' ' '
-static void drawEvBar() {
-  const int ev = settings::get().exposure;
-  const int w = evBarW(), x = evBarX(), y = evBarY(), cy = y + EV_H / 2;
-  pill(x, y, w, EV_H, C_BAR);
-  canvas.drawRoundRect(x, y, w, EV_H, EV_H / 2, C_BAR2);
-  const int bl = x + EV_H / 2, br = x + w - EV_H / 2, br2 = EV_H / 2 - 5;
-  canvas.fillCircle(bl, cy, br2, C_BAR2);
-  canvas.fillCircle(br, cy, br2, C_BAR2);
-  const uint16_t cm = ev > EV_MIN ? C_TEXT : C_DIM, cp = ev < EV_MAX ? C_TEXT : C_DIM;
-  canvas.fillRoundRect(bl - 8, cy - 2, 16, 4, 2, cm);
-  canvas.fillRoundRect(br - 8, cy - 2, 16, 4, 2, cp);
-  canvas.fillRoundRect(br - 2, cy - 8, 4, 16, 2, cp);
-  // Wert
-  const int mx = x + w / 2;
-  canvas.setFont(F_SMALL);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-  canvas.setTextColor(ev ? C_ACCENT : C_TEXT);
-  canvas.drawString(("Belichtung " + settings::exposureText(ev)).c_str(), mx, cy - 7);
-  // Skala
-  const int step = std::min(12, (w - 2 * EV_H - 8) / (EV_MAX - EV_MIN));
-  for (int i = EV_MIN; i <= EV_MAX; ++i) {
-    const int tx = mx + i * step;
-    const int th = i == 0 ? 7 : (i % 2 ? 3 : 5);
-    canvas.fillRect(tx, cy + 13 - th, 1 + (i == 0), th, C_DIM);
-  }
-  canvas.fillCircle(mx + ev * step, cy + 12, 3, C_ACCENT);
-}
-
-// Antippen in der Leiste: − / + / Mitte = zurück auf 0. false = nicht getroffen.
-static bool evBarTap(int x, int y) {
-  const int w = evBarW(), bx = evBarX(), by = evBarY();
-  if (y < by - 6 || y > by + EV_H + 6 || x < bx - 6 || x > bx + w + 6) return false;
-  if (x < bx + EV_H + 6) changeExposure(-1);
-  else if (x > bx + w - EV_H - 6) changeExposure(+1);
-  else {
-    S().exposure = 0;
-    changeExposure(0);
-  }
-  return true;
 }
 
 // Taste wird gehalten: "Ausschalten" mit Fortschritt
@@ -1092,6 +1110,7 @@ static void drawToast() {
 
 // Zeitmessung der Vorschau (Mittelwerte im seriellen Monitor alle 5 s)
 static uint32_t g_tWait, g_tProc, g_tPush, g_tN;
+static uint32_t g_lastFrameUs = 0;  // Ruckler erkennen (Abstand der Vorschaubilder)
 
 static void renderCameraFrame(camera_fb_t* fb) {
   const Settings& s = settings::get();
@@ -1100,8 +1119,8 @@ static void renderCameraFrame(camera_fb_t* fb) {
     canvas.setFont(F_MED);
     canvas.setTextColor(C_ERR);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-    canvas.drawString(g_cameraOk ? "Kein Kamerabild" : "Kamera-Fehler", cfg::LCD_W / 2,
-                      cfg::LCD_H / 2);
+    canvas.drawString(g_cameraOk ? "Kein Kamerabild" : "Kamera-Fehler", VW() / 2,
+                      VH() / 2);
     return;
   }
   const uint32_t t = micros();
@@ -1172,29 +1191,24 @@ static void shoot(camera_fb_t*& fb) {
 
 static void cameraTap(int x, int y) {
   const int rx = cbRX(), bot = cbBot();
-  if (g_evOpen) {  // Belichtungs-Leiste offen: bedienen oder (daneben) schließen
-    if (evBarTap(x, y)) return;
-    if (!(g_controls && hitCircle(x, y, rx, CB_TOP, CB_HIT))) {
-      g_evOpen = false;
-      return;
-    }
-  }
+  const StatusArea sa = statusArea();
   if (!g_controls) {  // ausgeblendet: jeder Tipp blendet ein
     g_controls = true;
     return;
   }
   if (hitCircle(x, y, CB_L, CB_TOP, CB_HIT)) {
     openMenu();
-  } else if (hitCircle(x, y, rx, CB_TOP, CB_HIT)) {
-    g_evOpen = !g_evOpen;
-    g_evAt = millis();
+  } else if (hitCircle(x, y, evMinusX(), CB_TOP, EV_HIT)) {
+    changeExposure(-1);
+  } else if (hitCircle(x, y, evPlusX(), CB_TOP, EV_HIT)) {
+    changeExposure(+1);
   } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
   } else if (hitCircle(x, y, rx, bot, CB_HIT)) {
     switchLook(+1);
   } else if (y > bot - 26 && x > CB_L + CB_R && x < rx - CB_R) {
     switchLook(+1);  // Look-Anzeige
-  } else if (y < 36 && x > 70 && x < VW() - 70) {
+  } else if (y >= sa.y - 6 && y < sa.y + 30 && x >= sa.x0 && x < sa.x1) {
     g_screen = Screen::Printers;  // Status antippen -> Drucker
     printer::startScan();
     applyLightSetting();
@@ -1208,6 +1222,7 @@ static void cameraSwipe(int dx, int dy) {
     switchLook(dx < 0 ? 1 : -1);
   } else {
     changeExposure(dy < 0 ? 1 : -1);  // hoch = heller
+    toast("Belichtung %s", settings::exposureText(S().exposure).c_str());
   }
 }
 
@@ -1239,6 +1254,7 @@ static void handleInput() {
 
   int x, y;
   const bool down = board::readTouch(x, y);
+  if (down) toView(x, y);  // ab hier alles in Koordinaten der (gedrehten) Ansicht
   if (down && !g_touchDown) {
     g_touchDown = true;
     g_dragging = false;
@@ -1257,12 +1273,9 @@ static void handleInput() {
     g_touchDown = false;
     g_dirty = true;
     const int dx = g_tx - g_tx0, dy = g_ty - g_ty0;
-    if (g_screen == Screen::Camera) {  // Kamera-Ansicht kann gedreht sein (Querformat)
-      int x0 = g_tx0, y0 = g_ty0, x1 = g_tx, y1 = g_ty;
-      toView(x0, y0);
-      toView(x1, y1);
-      if (!g_dragging) cameraTap(x0, y0);
-      else if (abs(dx) > 30 || abs(dy) > 30) cameraSwipe(x1 - x0, y1 - y0);
+    if (g_screen == Screen::Camera) {
+      if (!g_dragging) cameraTap(g_tx0, g_ty0);
+      else if (abs(dx) > 30 || abs(dy) > 30) cameraSwipe(dx, dy);
       applyLightSetting();
     } else if (!g_dragging) {
       switch (g_screen) {
@@ -1300,6 +1313,7 @@ void begin(bool cameraOk) {
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   canvas.createSprite(cfg::LCD_W, cfg::LCD_H);
+  canvas.setRotation(viewRotation());
   initPreview();
   buildMenu();
   // Taste beim Start gedrückt (= Einschalten aus dem Tiefschlaf): erst nach dem
@@ -1311,13 +1325,24 @@ void begin(bool cameraOk) {
 }
 
 void loop() {
+  // Ausrichtung kann sich jederzeit ändern (Menü, Handy). Gilt für Zeichnen und Touch.
+  if (canvas.getRotation() != viewRotation()) {
+    canvas.setRotation(viewRotation());
+    g_dirty = true;
+  }
   handleInput();
   serviceWeb();
 
   if (g_screen == Screen::Camera) {
     uint32_t t0 = micros();
     camera_fb_t* fb = g_cameraOk ? cam::grab() : nullptr;
-    g_tWait += micros() - t0;
+    const uint32_t wait = micros() - t0;
+    g_tWait += wait;
+    if (g_lastFrameUs && t0 - g_lastFrameUs > 250000 && !g_shootRequest && millis() > g_freezeUntil + 300)
+      Serial.printf("[ui] Ruckler bei %lu s: %lu ms seit dem letzten Bild (Kamera warten %lu ms)\n",
+                    (unsigned long)(millis() / 1000), (unsigned long)((t0 - g_lastFrameUs) / 1000),
+                    (unsigned long)(wait / 1000));
+    g_lastFrameUs = t0;
     const bool frozen = millis() < g_freezeUntil;
     if (g_shootRequest && fb) {
       g_shootRequest = false;
@@ -1330,14 +1355,10 @@ void loop() {
     if (!frozen) renderCameraFrame(fb);
     cam::release(fb);
 
-    canvas.setRotation(viewRotation());  // nur Overlay; das Sucherbild steht schon richtig
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
-    if (g_evOpen && millis() - g_evAt > EV_SHOW_MS) g_evOpen = false;
     if (g_controls) drawControls();
-    if (g_evOpen) drawEvBar();
     drawToast();
     drawPowerHold();
-    canvas.setRotation(0);
     t0 = micros();
     pushCanvas();
     g_tPush += micros() - t0;
@@ -1357,12 +1378,13 @@ void loop() {
         Serial.printf("[ui] pro Bild: Kamera warten %.1f | Bild berechnen %.1f | Display %.1f ms "
                       "(%s, %d MHz)\n",
                       g_tWait / n, g_tProc / n, g_tPush / n,
-                      g_helper ? "2 Kerne" : "1 Kern", settings::get().fastCam ? 20 : 10);
+                      g_helper ? "2 Kerne" : "1 Kern", settings::get().fastCam ? cfg::CAM_XCLK_FAST_HZ / 1000000 : cfg::CAM_XCLK_HZ / 1000000);
         g_tWait = g_tProc = g_tPush = g_tN = 0;
       }
     }
   } else {
     // Menüs: nur neu zeichnen, wenn nötig (Druckerliste/QR regelmäßig)
+    g_lastFrameUs = 0;
     static uint32_t lastDraw = 0;
     const uint32_t every = g_screen == Screen::Printers ? 300
                            : g_screen == Screen::Remote ? 400

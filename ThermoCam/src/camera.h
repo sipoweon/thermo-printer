@@ -8,7 +8,7 @@
 
 namespace cam {
 
-bool begin(bool fast = false);  // fast: 20 statt 10 MHz Kameratakt
+bool begin(bool fast = false);  // fast: 16 statt 10 MHz Kameratakt
 bool restart(bool fast);        // neu starten (kein Bild darf gerade gehalten werden)
 camera_fb_t* grab();  // neuestes Bild (RGB565, Big-Endian)
 void release(camera_fb_t* fb);

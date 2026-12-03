@@ -23,12 +23,16 @@ void setup() {
   board::begin();  // hält die Versorgung (Akku) und schaltet den Lautsprecher stumm
 
   lcd.init();
-  lcd.setRotation(0);
+  // Startschrift in der eingestellten Ausrichtung, danach wieder 0 (die Oberfläche dreht
+  // nur ihren Canvas, siehe ui.cpp)
+  const Orient o = settings::get().orient;
+  lcd.setRotation(o == Orient::QuerLinks ? 1 : o == Orient::QuerRechts ? 3 : 0);
   lcd.fillScreen(TFT_BLACK);
   lcd.setFont(&lgfx::fonts::efontJA_16);
   lcd.setTextColor(TFT_WHITE);
   lcd.setTextDatum(lgfx::textdatum_t::middle_center);
   lcd.drawString("ThermoCam", lcd.width() / 2, lcd.height() / 2);
+  lcd.setRotation(0);
   board::setBacklight(settings::get().lcdLevel);
 
   const bool camOk = cam::begin(settings::get().fastCam);

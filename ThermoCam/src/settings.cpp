@@ -25,7 +25,14 @@ void load() {
       tmp.version = 6;
     }
     if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
-    if (tmp.version == 7) tmp.version = 8;  // v7 -> v8: Belichtung, Ausrichtung, Auslöseton
+    // v7 -> v9: Belichtung, Ausrichtung, Auslöseton liegen hinter dem alten Block und
+    // haben deshalb schon ihre Standardwerte
+    if (tmp.version == 7) tmp.version = 9;
+    if (tmp.version == 8) {  // v8 -> v9: Belichtung in ganzen Blenden, quer als Standard
+      tmp.exposure = (int8_t)(tmp.exposure / 2);
+      tmp.orient = Orient::QuerLinks;
+      tmp.version = 9;
+    }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
   p.end();
@@ -86,13 +93,9 @@ const char* orientName(Orient o) {
   }
 }
 
-String exposureText(int h) {
-  if (!h) return "0";
-  String s = h > 0 ? "+" : "-";
-  const int a = abs(h);
-  s += String(a / 2);
-  if (a % 2) s += ".5";
-  return s;
+String exposureText(int ev) {
+  if (!ev) return "0";
+  return (ev > 0 ? "+" : "-") + String(abs(ev));
 }
 
 const char* speedName(Speed s) {

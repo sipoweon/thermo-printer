@@ -190,9 +190,9 @@ int main() {
     // Belichtungskorrektur: +1 Blende hellt auf, -1 dunkelt ab, Weiß/Schwarz bleiben
     t.gamma10 = 10;
     uint8_t up[256], down[256];
-    t.exposure = 2;  // halbe Blenden
+    t.exposure = 1;  // Blenden
     img::buildLut(t, up);
-    t.exposure = -2;
+    t.exposure = -1;
     img::buildLut(t, down);
     t.exposure = 0;
     img::buildLut(t, lut);

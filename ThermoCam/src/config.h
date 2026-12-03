@@ -52,9 +52,10 @@ constexpr int CAM_PIN_D7 = 46;
 constexpr int CAM_PIN_VSYNC = 42;
 constexpr int CAM_PIN_HREF = 45;
 constexpr int CAM_PIN_PCLK = 48;
-// Elecrow nutzt 10 MHz. 20 MHz bringt mehr Bilder/s, falls stabil.
+// Elecrow nutzt 10 MHz. 16 MHz bringt ~9-10 Bilder/s. 20 MHz schafft ~11, führte aber
+// alle 10-20 s zu kurzen Bildfehlern (vermutlich verschluckte Kamera-DMA-Bilder).
 constexpr int CAM_XCLK_HZ = 10000000;       // wie Elecrows Beispiele
-constexpr int CAM_XCLK_FAST_HZ = 20000000;  // Menü "Schnelle Vorschau" (Standard)
+constexpr int CAM_XCLK_FAST_HZ = 16000000;  // Menü "Schnelle Vorschau" (Standard)
 constexpr int CAM_W = 640;  // FRAMESIZE_VGA
 constexpr int CAM_H = 480;
 

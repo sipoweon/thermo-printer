@@ -32,8 +32,8 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
-- **Belichtungskorrektur** ±2 Blenden direkt im Sucher, **Querformat** (Bedienung und
-  SD-Fotos gedreht), **Auslöseton** über den eingebauten Lautsprecher.
+- **Belichtungskorrektur** ±2 Blenden mit − / + direkt im Sucher, **Querformat** als
+  Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, kurz drücken = an.
 - **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
@@ -49,13 +49,16 @@ dieser Ausschnitt gedruckt (384 × 454 Punkte, gleiches Seitenverhältnis wie da
 Bei anderen Formaten ist der Bereich außerhalb des Drucks abgedunkelt. Die Bedienelemente
 sind groß und halten Abstand zu den runden Display-Ecken:
 
-```
-   [☰]        ● MX06        [±]
+Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
 
-                Vollbild
+```
+   [☰]    ● MX06    [−][+]
+                      +1        ← aktuelle Belichtungskorrektur (nur wenn nicht 0)
 
    [‹]     ••• Natürlich     [›]
 ```
+
+Hochkant steht der Druckerstatus in der zweiten Zeile links.
 
 | Aktion | Wirkung |
 |---|---|
@@ -65,10 +68,10 @@ sind groß und halten Abstand zu den runden Display-Ecken:
 | Vorschau antippen | Bedienelemente aus-/einblenden |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü (erster Eintrag: „Am Handy einstellen" mit QR-Code) |
-| **±** oben rechts | Belichtungskorrektur: Leiste mit − / +, Mitte antippen = 0 |
+| **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−2 … +2) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
-| Wischen hoch/runter | Belichtung +/− (halbe Blende je Wisch) |
+| Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
 
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
@@ -82,21 +85,20 @@ Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, läs
 herausfinden.
 
 **Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
-zeigt der Knopf oben rechts den Wert (z. B. `+1`) orange umrandet. Sie wirkt wie eine
+steht der Wert (z. B. `+1`) orange unter den Knöpfen. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
 „−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
 **Nochmal drucken** gibt es weiter im Menü (DRUCKER → „Letztes Bild nochmal“) und auf der
 Handy-Seite.
 
-**Querformat:** Menü → KAMERA → **Ausrichtung** „Quer links“ (Kamera gegen den
-Uhrzeigersinn gedreht, Oberkante zeigt nach links) oder „Quer rechts“. Das Sucherbild muss
-dafür nicht gedreht werden – Kamera und Display drehen sich ja gemeinsam. Gedreht werden die
-Bedienelemente, Hinweise und das Antippen/Wischen. Gedruckt wird wie immer über die
-Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto. Die Fotos auf der
-SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen. Die Menüs
-bleiben hochkant (wie bei den meisten Kameras). Automatisch drehen geht nicht: Die Platine
-hat keinen Lagesensor. Mit einem kleinen Beschleunigungssensor am I2C-Anschluss (P1–P4)
-ließe sich das nachrüsten.
+**Ausrichtung:** Standard ist „Quer links“ (Kamera gegen den Uhrzeigersinn gedreht,
+Oberkante zeigt nach links). Menü → KAMERA → **Ausrichtung** stellt „Hoch“ oder „Quer
+rechts“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
+ja gemeinsam. Gedreht werden alle Bedienelemente, Menüs und das Antippen/Wischen. Gedruckt
+wird wie immer über die Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto.
+Die Fotos auf der SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen.
+Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem kleinen
+Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
 loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf; ein Druck
@@ -355,9 +357,10 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
 - **Vorschau ruckelt / Bildfehler:** Menü → Kamera → **Schnelle Vorschau** steht
-  standardmäßig an (Kameratakt 20 statt 10 MHz, ~11 statt ~6 Bilder/s). Zeigt das Bild
-  Streifen oder Aussetzer, ausschalten. Bei wenig Licht wird jede Kamera langsamer (längere
-  Belichtung). Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt.
+  standardmäßig an (Kameratakt 16 statt 10 MHz, ~9 statt ~6 Bilder/s; mit 20 MHz gab es
+  alle 10–20 s kurze Bildfehler). Zeigt das Bild Streifen oder Aussetzer, ausschalten. Bei
+  wenig Licht wird jede Kamera langsamer (längere Belichtung). Im seriellen Monitor steht
+  alle 5 s, wo die Zeit pro Bild bleibt, und jeder Ruckler (`[ui] Ruckler bei … s`).
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Die AI-Taste weckt bei „gedrückt“
   (LOW). Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die

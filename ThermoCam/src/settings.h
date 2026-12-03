@@ -32,7 +32,7 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 8;
+  uint8_t version = 9;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
@@ -52,9 +52,9 @@ struct Settings {
   uint8_t printerAddrType = 0;
   char printerName[24] = "";
   SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
-  bool fastCam = true;           // Kameratakt 20 statt 10 MHz: ~11 statt ~6 Bilder/s
-  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in halben Blenden, -4..+4
-  Orient orient = Orient::Hoch;
+  bool fastCam = true;           // Kameratakt 16 statt 10 MHz: ~9 statt ~6 Bilder/s
+  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in Blenden, -2..+2 (ab v9)
+  Orient orient = Orient::QuerLinks;
   bool shutterSound = true;
 };
 
@@ -76,7 +76,7 @@ const char* protoName(ProtoChoice p);
 const char* speedName(Speed s);
 const char* sdSaveName(SdSave v);
 const char* orientName(Orient o);
-String exposureText(int halfSteps);  // "+0.5", "-1", "0"
+String exposureText(int stops);  // "+1", "-2", "0"
 uint8_t speedValue(Speed s);  // V5G-Befehl BD: Schrittzeit des Motors (größer = langsamer)
 
 img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi);

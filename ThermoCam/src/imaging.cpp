@@ -28,7 +28,7 @@ void buildLut(const ToneParams& t, uint8_t lut[256]) {
   const float gexp = 10.0f / (float)(t.gamma10 ? t.gamma10 : 10);
   // Belichtung: Licht mal 2^(Blenden). Bei Gamma 2.2 der Kamera ist das im Tonwert
   // ein Faktor 2^(Blenden / 2.2) – Lichter laufen bei "+" aus, Schatten saufen bei "-" ab.
-  const float ev = t.exposure ? exp2f(t.exposure * 0.5f / 2.2f) : 1.0f;
+  const float ev = t.exposure ? exp2f(t.exposure / 2.2f) : 1.0f;
   for (int v = 0; v < 256; ++v) {
     float x = (float)(v - lo) / (float)(hi - lo);
     if (x < 0) x = 0;
