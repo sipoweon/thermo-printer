@@ -26,7 +26,7 @@ void setup() {
   // Startschrift in der eingestellten Ausrichtung, danach wieder 0 (die Oberfläche dreht
   // nur ihren Canvas, siehe ui.cpp)
   const Orient o = settings::get().orient;
-  lcd.setRotation(o == Orient::QuerLinks ? 1 : o == Orient::QuerRechts ? 3 : 0);
+  lcd.setRotation(o == Orient::Quer ? 1 : 0);
   lcd.fillScreen(TFT_BLACK);
   lcd.setFont(&lgfx::fonts::efontJA_16);
   lcd.setTextColor(TFT_WHITE);

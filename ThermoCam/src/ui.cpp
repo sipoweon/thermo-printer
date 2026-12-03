@@ -56,8 +56,7 @@ static int VH() { return canvas.height(); }
 
 static uint8_t viewRotation() {
   switch (settings::get().orient) {
-    case Orient::QuerLinks: return 1;   // Oberkante der Ansicht = rechter Displayrand
-    case Orient::QuerRechts: return 3;  // Oberkante der Ansicht = linker Displayrand
+    case Orient::Quer: return 1;  // Oberkante der Ansicht = rechter Displayrand
     default: return 0;
   }
 }
@@ -69,10 +68,6 @@ static void toView(int& x, int& y) {
     case 1:
       x = py;
       y = cfg::LCD_W - 1 - px;
-      break;
-    case 3:
-      x = cfg::LCD_H - 1 - py;
-      y = px;
       break;
     default: break;
   }
@@ -257,7 +252,7 @@ struct Shot {
 static Shot g_pending;
 
 static uint8_t sdTurns(Orient o) {
-  return o == Orient::QuerLinks ? 1 : o == Orient::QuerRechts ? 3 : 0;
+  return o == Orient::Quer ? 1 : 0;
 }
 
 static void dropShot(Shot& sh) {
@@ -368,7 +363,7 @@ static void feedPaper() {
   printer::Job* j = newJob(gray, W, H);
   j->preDithered = true;
   j->feedRows = 120;
-  submitOrDrop(j, "Vorschub");
+  submitOrDrop(j, "Papier wird vorgeschoben");
 }
 
 // --------------------------------------------------------- Zeichenhilfen ----
@@ -431,6 +426,27 @@ struct MenuItem {
   std::function<void(int)> change;   // Value: ±1; Toggle/Action: ausführen
   bool look = false;                 // gehört zum aktuellen Look
 };
+
+// Erklärung unter dem Wert im Einstellbildschirm (bis zu zwei kurze Zeilen, mit \n getrennt)
+static const char* hintFor(const char* label) {
+  const Settings& s = settings::get();
+  if (!strcmp(label, "Druckdichte")) {
+    static const char* const k[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+    static char buf[48];
+    snprintf(buf, sizeof buf, "%s\nHitze des Druckkopfs (1-5)", k[std::max(1, std::min(5, (int)s.density)) - 1]);
+    return buf;
+  }
+  if (!strcmp(label, "Drucktempo"))
+    return s.speed == Speed::Slow ? "mehr Zugkraft\nfür dickes/Sticker-Papier"
+           : s.speed == Speed::Fast ? "schneller fertig\nnur für dünnes Papier"
+                                    : "für normales Thermopapier";
+  if (!strcmp(label, "Abreißrand")) return "Leerraum nach dem Bild\nzum Abreißen (8 px = 1 mm)";
+  if (!strcmp(label, "Belichtung")) return "heller / dunkler fotografieren\ngilt für alle Looks";
+  if (!strcmp(label, "Format"))
+    return s.format == Format::Wide ? "zwei Vollbilder breit\nergibt einen langen Streifen"
+           : s.format == Format::Square ? "quadratischer Ausschnitt" : "genau wie im Sucher";
+  return nullptr;
+}
 
 static std::vector<MenuItem> g_items;
 
@@ -516,13 +532,13 @@ static void buildMenu() {
       header("Bild & Druck"),
       {Kind::Value, "Belichtung", [] { return settings::exposureText(S().exposure); },
        [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
-      {Kind::Value, "Format", [] { return String(settings::formatName(S().format)); },
+      {Kind::Value, "Format", [] { return String(settings::formatName(S().format, S().orient)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
       {Kind::Value, "Druckdichte", [] { return String(S().density); },
        [](int d) { clampAddU(S().density, d, 1, 5); }},
       {Kind::Value, "Drucktempo", [] { return String(settings::speedName(S().speed)); },
        [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
-      {Kind::Value, "Vorschub", [] { return String(S().feedRows) + " px"; },
+      {Kind::Value, "Abreißrand", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
       {Kind::Toggle, "Spiegeln", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
       {Kind::Toggle, "Kopfüber", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
@@ -557,7 +573,7 @@ static void buildMenu() {
       header("Drucker"),
       action("Testdruck", [](int) { testPrint(); }),
       action("Papier vorschieben", [](int) { feedPaper(); }),
-      action("Letztes Bild nochmal", [](int) { printer::reprintLast(); toast("Nochmal"); }),
+      action("Letztes Bild drucken", [](int) { printer::reprintLast(); toast("Letztes Bild"); }),
       action("Drucker suchen", [](int) {
         printer::startScan();
         g_printersBack = Screen::List;
@@ -614,7 +630,7 @@ static String cardSub(int i) {
     return String(LK().name) + " · " + img::ditherName(LK().dither);
   }
   if (t == "Bild & Druck") {
-    String r = settings::formatName(s.format);
+    String r = settings::formatName(s.format, s.orient);
     if (s.exposure) {
       r += " · ";
       r += settings::exposureText(s.exposure);
@@ -733,8 +749,9 @@ static void listTap(int x, int y) {
 }
 
 // ------------------------------------------------- Wert ändern (− / +) ----
-static constexpr int EDIT_BTN_H = 64;
-static int editBtnY() { return VH() - 134; }  // hochkant 150, quer 106
+// quer flachere Knöpfe, damit über ihnen zwei Zeilen Erklärung Platz haben
+static int editBtnH() { return VW() > VH() ? 46 : 64; }
+static int editBtnY() { return VH() - 70 - editBtnH(); }  // hochkant 150, quer 124
 static int editDoneY() { return VH() - 50; }
 
 static void drawEdit() {
@@ -744,7 +761,9 @@ static void drawEdit() {
   const int cx = VW() / 2, by = editBtnY(), dy = editDoneY();
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   // Wert groß
-  const int vy = TITLE_H + (by - TITLE_H) / 2 - (it.look ? 8 : 0);
+  const bool sub = it.look || hintFor(it.label);
+  const int vy = TITLE_H + (by - TITLE_H) / 2 - (sub ? (it.look ? 8 : 18) : 0);
+  const int lh = by - vy > 70 ? 18 : 16;  // Zeilenabstand der Erklärung
   canvas.setFont(F_BIG);
   canvas.setTextColor(C_ACCENT);
   canvas.drawString(it.value().c_str(), cx, vy);
@@ -754,12 +773,23 @@ static void drawEdit() {
     char line[40];
     snprintf(line, sizeof line, "im Look \"%s\"", LK().name);
     canvas.drawString(line, cx, vy + 26);
+  } else if (const char* h = hintFor(it.label)) {
+    canvas.setFont(F_SMALL);
+    canvas.setTextColor(C_DIM);
+    const char* nl = strchr(h, '\n');
+    if (!nl) {
+      canvas.drawString(h, cx, vy + 10 + lh);
+    } else {
+      canvas.drawString(String(h).substring(0, nl - h).c_str(), cx, vy + 10 + lh);
+      canvas.drawString(nl + 1, cx, vy + 10 + 2 * lh);
+    }
   }
   // − und +
-  canvas.fillRoundRect(cx - 96, by, 92, EDIT_BTN_H, 14, C_BAR);
-  canvas.fillRoundRect(cx + 4, by, 92, EDIT_BTN_H, 14, C_BAR);
-  plusMinus(cx - 50, by + EDIT_BTN_H / 2, false, C_TEXT);
-  plusMinus(cx + 50, by + EDIT_BTN_H / 2, true, C_TEXT);
+  const int bh = editBtnH();
+  canvas.fillRoundRect(cx - 96, by, 92, bh, 14, C_BAR);
+  canvas.fillRoundRect(cx + 4, by, 92, bh, 14, C_BAR);
+  plusMinus(cx - 50, by + bh / 2, false, C_TEXT);
+  plusMinus(cx + 50, by + bh / 2, true, C_TEXT);
   // Fertig
   pill(cx - 60, dy, 120, 34, C_ACCENT);
   canvas.setFont(F_MED);
@@ -777,7 +807,7 @@ static void editTap(int x, int y) {
     return;
   }
   if (g_editIdx < 0 || g_editIdx >= (int)g_items.size()) return;
-  if (y >= by - 10 && y < by + EDIT_BTN_H + 10 && x > cx - 106 && x < cx + 106) {
+  if (y >= by - 10 && y < by + editBtnH() + 10 && x > cx - 106 && x < cx + 106) {
     g_items[g_editIdx].change(x < cx ? -1 : +1);
     settings::markDirty();
     g_dirty = true;
@@ -1044,9 +1074,22 @@ static int cbRX() { return VW() - 46; }
 static int cbBot() { return VH() - 40; }
 static bool landscape() { return VW() > VH(); }
 
-static constexpr int EV_R = 20, EV_HIT = 22;
-static int evPlusX() { return VW() - 44; }
-static int evMinusX() { return VW() - 88; }
+// Belichtung: eine Kapsel [− ☀ +], damit − / + nicht nach Zoom aussehen
+static constexpr int EV_R = 20, EV_HIT = 22, EV_W = 100;
+static int evX0() { return VW() - 14 - EV_W; }
+static int evMinusX() { return evX0() + 22; }
+static int evSunX() { return evX0() + EV_W / 2; }
+static int evPlusX() { return evX0() + EV_W - 22; }
+
+// kleine Sonne (Belichtungssymbol)
+static void sunIcon(int cx, int cy, uint16_t c) {
+  canvas.fillCircle(cx, cy, 4, c);
+  static const int8_t d[8][2] = {{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+  for (int i = 0; i < 8; ++i) {
+    const int k0 = i % 2 ? 5 : 7, k1 = i % 2 ? 7 : 10;  // diagonale Strahlen kürzer
+    canvas.drawLine(cx + d[i][0] * k0, cy + d[i][1] * k0, cx + d[i][0] * k1, cy + d[i][1] * k1, c);
+  }
+}
 
 // Platz für den Druckerstatus
 struct StatusArea {
@@ -1054,7 +1097,7 @@ struct StatusArea {
   bool center;
 };
 static StatusArea statusArea() {
-  if (landscape()) return {CB_L + CB_R + 8, evMinusX() - EV_R - 8, 8, true};
+  if (landscape()) return {CB_L + CB_R + 8, evX0() - 8, 8, true};
   return {24, 124, CB_TOP + CB_R + 8, false};
 }
 
@@ -1088,14 +1131,15 @@ static void drawControls() {
   roundButton(CB_L, CB_TOP, CB_R);
   menuIcon(CB_L, CB_TOP, web::active() ? C_ACCENT : C_TEXT);
   const int ev = s.exposure, mx = evMinusX(), px = evPlusX();
-  roundButton(mx, CB_TOP, EV_R);
-  roundButton(px, CB_TOP, EV_R);
+  canvas.fillRoundRect(evX0(), CB_TOP - EV_R, EV_W, 2 * EV_R, EV_R, C_BAR);
+  canvas.drawRoundRect(evX0(), CB_TOP - EV_R, EV_W, 2 * EV_R, EV_R, C_BAR2);
+  sunIcon(evSunX(), CB_TOP, ev ? C_ACCENT : C_TEXT);
   const uint16_t cm = ev > EV_MIN ? C_TEXT : C_DIM, cp = ev < EV_MAX ? C_TEXT : C_DIM;
   canvas.fillRoundRect(mx - 8, CB_TOP - 2, 16, 4, 2, cm);
   canvas.fillRoundRect(px - 8, CB_TOP - 2, 16, 4, 2, cp);
   canvas.fillRoundRect(px - 2, CB_TOP - 8, 4, 16, 2, cp);
   if (ev) {  // aktuelle Korrektur unter den Knöpfen
-    const int bx = (mx + px) / 2, by = CB_TOP + EV_R + 13;
+    const int bx = evSunX(), by = CB_TOP + EV_R + 13;
     canvas.fillRoundRect(bx - 18, by - 10, 36, 20, 10, C_BAR);
     canvas.drawRoundRect(bx - 18, by - 10, 36, 20, 10, C_ACCENT);
     canvas.setFont(F_SMALL);

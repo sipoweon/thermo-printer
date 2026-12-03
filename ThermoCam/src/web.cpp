@@ -61,7 +61,7 @@ struct Field {
   void (*set)(Settings&, int);
 };
 
-static const char* fmtName(int i) { return settings::formatName((Format)i); }
+static const char* fmtName(int i) { return settings::formatName((Format)i, settings::get().orient); }
 static const char* dithName(int i) { return img::ditherName((img::Dither)i); }
 static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
@@ -94,7 +94,7 @@ static const Field kFields[] = {
     {"autolevel", "Auto-Kontrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)L(s).autoLevel; }, [](Settings& s, int v) { L(s).autoLevel = v != 0; }},
 
-    {"exposure", "Belichtung (Blenden)", "Bild", -3, 3, 1, 0, "", false, nullptr, false,
+    {"exposure", "Belichtung (in Blenden)", "Bild", -3, 3, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.exposure; }, [](Settings& s, int v) { s.exposure = (int8_t)v; }},
     {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
@@ -107,7 +107,7 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.density; }, [](Settings& s, int v) { s.density = (uint8_t)v; }},
     {"speed", "Drucktempo", "Druck", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName, false,
      [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
-    {"feed", "Vorschub", "Druck", 0, 240, 20, 0, " px", false, nullptr, false,
+    {"feed", "Abreißrand", "Druck", 0, 240, 20, 0, " px", false, nullptr, false,
      [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
 
     {"sdsave", "Auf SD-Karte speichern", "SD-Karte", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
@@ -121,13 +121,31 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
-    {"camclk", "Kameratakt (höher = flüssiger)", "Kamera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
+    {"camclk", "Kameratakt", "Kamera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
      false, [](const Settings& s) { return settings::camMhzIndex(s.camMhz); },
      [](Settings& s, int v) { s.camMhz = kCamMhz[v]; }},
     {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },
      [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
 };
+
+// Erklärung unter einer Einstellung (nur, wo der Name allein nicht reicht)
+static const char* fieldHint(const char* key) {
+  static const char* const k[][2] = {
+      {"density", "Wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt schwarz. "
+                  "Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu."},
+      {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
+      {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
+      {"exposure", "Wie hell die Kamera fotografiert (wie − ☀ + an der Kamera). Gilt für alle Looks."},
+      {"format", "Vollbild = genau der Sucher. Wide = zwei Vollbilder nebeneinander, ergibt einen "
+                 "langen Streifen."},
+      {"orient", "Wie du die Kamera hältst. Dreht Bedienung und SD-Fotos mit."},
+      {"camclk", "20 MHz = flüssigster Sucher. Bei Bildstreifen eine Stufe runter."},
+  };
+  for (const auto& h : k)
+    if (!strcmp(h[0], key)) return h[1];
+  return nullptr;
+}
 
 // ------------------------------------------------------------------ JSON ----
 static void jsonStr(String& o, const char* s) {
@@ -182,6 +200,10 @@ static String stateJson() {
     jsonStr(o, f.label);
     o += ",\"g\":";
     jsonStr(o, f.group);
+    if (const char* h = fieldHint(f.key)) {
+      o += ",\"h\":";
+      jsonStr(o, h);
+    }
     if (f.isText) {
       o += ",\"t\":1,\"v\":";
       jsonStr(o, settings::look(s).name);

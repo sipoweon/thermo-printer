@@ -124,33 +124,26 @@ void release(camera_fb_t* fb) {
 
 void printSize(Format f, int& w, int& h) {
   w = cfg::PRINT_WIDTH;
+  const int screenH = w * cfg::LCD_H / cfg::LCD_W;  // 454: Seitenverhältnis des Displays
   switch (f) {
-    case Format::Portrait: h = w * 4 / 3; break;      // 384 x 512
-    case Format::Square: h = w; break;                // 384 x 384
-    case Format::Landscape: h = w * 3 / 4; break;     // 384 x 288
-    case Format::LandscapeBig: h = w * 4 / 3; break;  // 512 x 384, gedreht gedruckt
-    case Format::Screen: h = w * cfg::LCD_H / cfg::LCD_W; break;  // 384 x 454 wie das Display
-    default: h = w; break;
+    case Format::Square: h = w; break;            // 384 x 384
+    case Format::Wide: h = 2 * screenH; break;    // 384 x 908: zwei Vollbilder hintereinander
+    case Format::Screen:
+    default: h = screenH; break;                  // 384 x 454 wie das Display
   }
 }
 
 img::Rect cropFor(Format f, int fw, int fh) {
+  // Bildzeilen (fh) laufen entlang des Papiers, Bildspalten über die Druckbreite
+  int w;
   switch (f) {
-    case Format::Portrait: {  // 3:4 aus der Mitte
-      const int w = fh * 3 / 4;
-      return {(fw - w) / 2, 0, w, fh};
-    }
-    case Format::Square:
-      return {(fw - fh) / 2, 0, fh, fh};
-    case Format::Screen: {  // Display-Seitenverhältnis aus der Mitte
-      const int w = fh * cfg::LCD_W / cfg::LCD_H;
-      return {(fw - w) / 2, 0, w, fh};
-    }
-    case Format::Landscape:
-    case Format::LandscapeBig:
-    default:
-      return {0, 0, fw, fh};
+    case Format::Square: w = fh; break;
+    case Format::Wide: w = fh * cfg::LCD_W / (2 * cfg::LCD_H); break;
+    case Format::Screen:
+    default: w = fh * cfg::LCD_W / cfg::LCD_H; break;
   }
+  if (w > fw) w = fw;
+  return {(fw - w) / 2, 0, w, fh};
 }
 
 uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
@@ -161,19 +154,7 @@ uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
   const img::Rect crop = cropFor(fmt, fb->width, fb->height);
   uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
   if (!out) return nullptr;
-  if (fmt == Format::LandscapeBig) {
-    // Querformat in voller Papierlänge: erst 512x384 abtasten, dann drehen
-    uint8_t* tmp = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
-    if (!tmp) {
-      free(out);
-      return nullptr;
-    }
-    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, tmp, h, w, mirror, flip);
-    img::rotate90cw(tmp, h, w, out);
-    free(tmp);
-  } else {
-    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, out, w, h, mirror, flip);
-  }
+  img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, out, w, h, mirror, flip);
   return out;
 }
 

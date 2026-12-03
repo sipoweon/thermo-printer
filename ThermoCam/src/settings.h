@@ -6,8 +6,9 @@
 
 #include "imaging.h"
 
-// Screen = Seitenverhältnis des Displays (Vollbild-Sucher = Druck), 384 x 454
-enum class Format : uint8_t { Portrait = 0, Square, Landscape, LandscapeBig, Screen, COUNT };
+// Screen = Seitenverhältnis des Displays (Vollbild-Sucher = Druck), 384 x 454.
+// Wide = zwei Vollbilder nebeneinander (quer gehalten): 384 x 908, ein langer Streifen.
+enum class Format : uint8_t { Screen = 0, Square, Wide, COUNT };
 enum class Light : uint8_t { Off = 0, Flash, On, COUNT };
 enum class ProtoChoice : uint8_t { Auto = 0, V5G, V5X, COUNT };
 // Motortempo beim Drucken. Langsamer = mehr Zugkraft (dickes/Sticker-Papier)
@@ -15,8 +16,8 @@ enum class Speed : uint8_t { Fast = 0, Normal, Slow, COUNT };
 // Was beim Auslösen auf der microSD-Karte landet
 enum class SdSave : uint8_t { Off = 0, Photo, Both, COUNT };
 // Wie die Kamera gehalten wird (dreht die Bedienelemente und die Fotos auf der SD-Karte).
-// QuerLinks = gegen den Uhrzeigersinn gedreht (Oberkante zeigt nach links).
-enum class Orient : uint8_t { Hoch = 0, QuerLinks, QuerRechts, COUNT };
+// Quer = gegen den Uhrzeigersinn gedreht (Oberkante zeigt nach links).
+enum class Orient : uint8_t { Hoch = 0, Quer, COUNT };
 
 // Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
 // Drei Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
@@ -32,7 +33,7 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 12;
+  uint8_t version = 13;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       // Namen = Rasterverfahren; wechselt das Raster, wandert der Name mit (setDither)
@@ -55,7 +56,7 @@ struct Settings {
   SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
   bool fastCam = true;           // bis v9: Kameratakt (ersetzt durch camMhz)
   int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in Blenden, -3..+3 (ab v9)
-  Orient orient = Orient::QuerLinks;
+  Orient orient = Orient::Quer;
   bool shutterSound = true;
   uint8_t camMhz = 20;           // neu in v10: Kameratakt (8, 10, 16 oder 20 MHz)
 };
@@ -79,7 +80,7 @@ void save();          // sofort speichern
 void markDirty();     // verzögert speichern (Flash schonen)
 void loop();          // speichert, wenn länger nichts geändert wurde
 
-const char* formatName(Format f);
+const char* formatName(Format f, Orient o);  // mit Seitenverhältnis, z. B. "Vollbild 6:5"
 const char* lightName(Light l);
 const char* protoName(ProtoChoice p);
 const char* speedName(Speed s);

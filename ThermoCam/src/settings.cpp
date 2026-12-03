@@ -20,17 +20,14 @@ void load() {
   const size_t len = p.getBytesLength("s");
   if (len >= 2 && len <= sizeof(Settings)) {
     p.getBytes("s", &tmp, len);
-    if (tmp.version == 5) {  // v5 -> v6: Vollbild als Standard
-      tmp.format = Format::Screen;
-      tmp.version = 6;
-    }
+    if (tmp.version == 5) tmp.version = 6;  // v5 -> v6: Vollbild als Standard (s. v13)
     if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
     // v7 -> v9: Belichtung, Ausrichtung, Auslöseton liegen hinter dem alten Block und
     // haben deshalb schon ihre Standardwerte
     if (tmp.version == 7) tmp.version = 10;  // weiter mit v10 -> v11
     if (tmp.version == 8) {  // v8 -> v9: Belichtung in ganzen Blenden, quer als Standard
       tmp.exposure = (int8_t)(tmp.exposure / 2);
-      tmp.orient = Orient::QuerLinks;
+      tmp.orient = Orient::Quer;
       tmp.version = 9;
     }
     if (tmp.version == 9) {  // v9 -> v10: Kameratakt wählbar
@@ -52,6 +49,12 @@ void load() {
         if (!strcmp(tmp.looks[i].name, old)) tmp.looks[i] = def.looks[i];  // unverändert benannt
       }
       tmp.version = 12;
+    }
+    if (tmp.version == 12) {  // v12 -> v13: nur noch Vollbild/Quadrat/Wide, nur noch eine Querlage
+      const uint8_t f = (uint8_t)tmp.format;  // alt: 0 Hoch, 1 Quadrat, 2 Quer, 3 Quer gross, 4 Vollbild
+      tmp.format = f == 1 ? Format::Square : Format::Screen;
+      if ((uint8_t)tmp.orient >= (uint8_t)Orient::COUNT) tmp.orient = Orient::Quer;  // Quer rechts
+      tmp.version = 13;
     }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
@@ -75,13 +78,13 @@ void loop() {
   if (g_dirty && millis() - g_dirtyAt > 3000) save();
 }
 
-const char* formatName(Format f) {
+const char* formatName(Format f, Orient o) {
+  // Seitenverhältnis so, wie man die Kamera hält (Breite:Höhe); Display 240x284 ~ 5:6
+  const bool quer = o == Orient::Quer;
   switch (f) {
-    case Format::Portrait: return "Hoch 3:4";
-    case Format::Square: return "Quadrat";
-    case Format::Landscape: return "Quer 4:3";
-    case Format::LandscapeBig: return "Quer gross";
-    case Format::Screen: return "Vollbild";
+    case Format::Screen: return quer ? "Vollbild 6:5" : "Vollbild 5:6";
+    case Format::Square: return "Quadrat 1:1";
+    case Format::Wide: return quer ? "Wide 12:5" : "Wide 5:12";
     default: return "?";
   }
 }
@@ -113,8 +116,7 @@ int camMhzIndex(uint8_t mhz) {
 const char* orientName(Orient o) {
   switch (o) {
     case Orient::Hoch: return "Hoch";
-    case Orient::QuerLinks: return "Quer links";
-    case Orient::QuerRechts: return "Quer rechts";
+    case Orient::Quer: return "Quer";
     default: return "?";
   }
 }

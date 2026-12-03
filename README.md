@@ -25,8 +25,9 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
   arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
   zweiten Kern, die Vorschau ruckelt dabei nicht.
-- **Druckformate:** Vollbild wie das Display (384×454, Standard), Hoch 3:4 (384×512), Quadrat (384×384), Quer 4:3 (384×288),
-  Quer groß (Querformat gedreht über die volle Papierlänge, 384×512).
+- **Druckformate:** **Vollbild** wie das Display (6:5 quer gehalten, 384×454, Standard),
+  **Quadrat** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
+  Streifen (384×908). Hochkant gehalten heißen sie 5:6 und 5:12.
 - **Acht Rasterverfahren:** Atkinson (kontrastreich), Floyd-Steinberg, Stucki (weich),
   Sierra Lite (schnell), Blue Noise (gleichmäßig, ohne Muster), Halbton (runde Punkte wie im
   Zeitungsdruck), Bayer (Kreuzraster), Schwelle (reines Schwarzweiß).
@@ -34,10 +35,10 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
-- **Belichtungskorrektur** ±2 Blenden mit − / + direkt im Sucher, **Querformat** als
+- **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
-- **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
+- **Letztes Bild drucken**, Testdruck, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
@@ -54,8 +55,8 @@ sind groß und halten Abstand zu den runden Display-Ecken:
 Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
 
 ```
-   [☰]    ● MX06    [−][+]
-                      +1        ← aktuelle Belichtungskorrektur (nur wenn nicht 0)
+   [☰]    ● MX06    [− ☀ +]     ← Belichtung (Sonne = Belichtung, kein Zoom)
+                        +1        ← aktuelle Korrektur (nur wenn nicht 0)
 
    [‹]     ••• Atkinson      [›]
 ```
@@ -70,7 +71,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
-| **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
+| **− ☀ +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
@@ -87,17 +88,27 @@ Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, läs
 herausfinden.
 
 **Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
-steht der Wert (z. B. `+1`) orange unter den Knöpfen. Sie wirkt wie eine
+leuchtet die Sonne orange und der Wert (z. B. `+1`) steht darunter. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
 „−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
 Deshalb gehört sie nicht zum Look: Der Look ist der Stil, die Belichtung passt das Bild an
 das Licht der Situation an, wie das Belichtungsrad an einer Kamera.
-**Nochmal drucken** gibt es weiter im Menü (Drucker → „Letztes Bild nochmal“) und auf der
+**Letztes Bild drucken** gibt es im Menü (Drucker → „Letztes Bild drucken“) und auf der
 Handy-Seite.
 
-**Ausrichtung:** Standard ist „Quer links“ (Kamera gegen den Uhrzeigersinn gedreht,
-Oberkante zeigt nach links). Menü → Kamera → **Ausrichtung** stellt „Hoch“ oder „Quer
-rechts“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
+**Format Wide:** Der Sucher zeigt einen breiten Streifen, oben und unten abgedunkelt. Gedruckt
+wird er über die doppelte Länge eines Vollbilds (384 × 908 Punkte, ca. 11 cm). Dafür nutzt
+er nur einen schmalen Teil des Kamerabilds (ca. 200 × 480 Pixel) und wirkt deshalb etwas
+weicher als Vollbild.
+
+**Druckdichte (1–5):** wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt
+schwarz. Mehr Hitze gibt tieferes Schwarz, feine Grautöne (Raster) laufen dann aber eher zu.
+Bei blassem Papier eine Stufe rauf, bei matschigen Drucken eine runter. Auf dem Gerät und am
+Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
+Format).
+
+**Ausrichtung:** Standard ist „Quer“ (Kamera gegen den Uhrzeigersinn gedreht,
+Oberkante zeigt nach links). Menü → Kamera → **Ausrichtung** stellt „Hoch“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
 ja gemeinsam. Gedreht werden alle Bedienelemente, Menüs und das Antippen/Wischen. Gedruckt
 wird wie immer über die Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto.
 Die Fotos auf der SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen.
@@ -117,9 +128,9 @@ Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons ein
 
 **Menü:** Die Startseite zeigt sechs Karten mit dem aktuellen Stand darunter: **Handy**
 (QR-Code fürs Einstellen am Handy), **Look**, **Bild & Druck** (Belichtung, Format,
-Druckdichte, Drucktempo, Vorschub, Spiegeln, Kopfüber), **Kamera** (Ausrichtung,
+Druckdichte, Drucktempo, Abreißrand, Spiegeln, Kopfüber), **Kamera** (Ausrichtung,
 Auslöseton, Licht, Display-Helligkeit (1–10), Kameratakt, Ausschalten), **SD-Karte** und **Drucker**
-(Testdruck, Papier vorschieben, Letztes Bild nochmal, Drucker suchen, Protokoll, Drucker
+(Testdruck, Papier vorschieben, Letztes Bild drucken, Drucker suchen, Protokoll, Drucker
 vergessen). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
 Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **−** /
 **+**-Tasten; Schalter (An/Aus) wechseln direkt. „Zurück“ führt Seite für Seite zurück.
@@ -164,8 +175,8 @@ Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
    Handy sind dort sofort zu sehen.
 
 Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
-**Kamera** (Drucker-Status, Look ‹ ›, Belichtung − / +, großer Auslöser, Nochmal / Vorschub /
-Testdruck), **Looks** (Look wählen, Name, Raster, Helligkeit, Kontrast, Gamma, Schärfe),
+**Kamera** (Drucker-Status, Look ‹ ›, Belichtung − ☀ +, großer Auslöser, Letztes Bild drucken / Papier
+vorschieben / Testdruck), **Looks** (Look wählen, Name, Raster, Helligkeit, Kontrast, Gamma, Schärfe),
 **Vom Handy** (Bild vom Handy drucken) und **Einstellungen** (Bild & Druck, Kamera,
 SD-Karte, Drucker, WLAN beenden, Ausschalten).
 
@@ -185,7 +196,7 @@ das ☰-Symbol orange. WLAN und Bluetooth teilen sich die Antenne – Drucke kö
 währenddessen etwas länger dauern.
 
 **Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
-(Querformat wird auf Wunsch gedreht) und schickt es als Graustufenbild; gerastert wird auf
+(„Querformat-Fotos längs drucken“: um 90° gedreht über die Papierlänge, also größer) und schickt es als Graustufenbild; gerastert wird auf
 der Kamera mit dem aktuellen Look.
 
 ### Fotos auf der microSD-Karte

@@ -1,5 +1,5 @@
 // Handy-Seite (eine Datei, ohne externe Abhängigkeiten). Aufbau wie die Kamera:
-// Tabs Kamera / Looks / Fotos / Einstellungen. Die Einstellungen beschreibt der Server in
+// Tabs Kamera / Looks / Vom Handy / Einstellungen. Die Einstellungen beschreibt der Server in
 // /api/state, die Seite baut daraus die Bedienelemente – neue Einstellungen brauchen also
 // nur einen Eintrag in web.cpp (Gruppe bestimmt den Platz, siehe PLACE unten).
 #pragma once
@@ -66,16 +66,22 @@ text-align:center;text-decoration:none;display:block}
 .dots{display:flex;justify-content:center;gap:7px;margin-top:8px}
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--bar2)}.dots i.on{background:var(--acc)}
 #ldith{color:var(--dim);font-size:13px;text-align:center;margin-top:4px}
-.evc{display:flex;align-items:center;justify-content:center;gap:16px;margin:18px 0 6px}
-.evc .val{font-size:20px;min-width:60px}
+.evc{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:18px auto 6px;width:236px;
+background:var(--bar);border-radius:999px;padding:5px}
+.evc .rnd{width:46px;height:46px}
+.evm{display:flex;align-items:center;gap:8px}
+.evm svg{width:24px;height:24px;stroke:var(--acc);fill:none;stroke-width:2;stroke-linecap:round}
+.evm .val{font-size:20px;min-width:34px;text-align:left}
 .evl{color:var(--dim);font-size:12px;text-align:center}
+.fh{color:var(--dim);font-size:12.5px;margin-top:3px;line-height:1.35}
+.row>.fh{flex-basis:100%;margin-top:-4px}.row.wrap{flex-wrap:wrap}
 #shoot{display:block;margin:26px auto 8px;width:104px;height:104px;border-radius:50%;border:5px solid var(--text);
 background:transparent;padding:6px}
 #shoot span{display:block;width:100%;height:100%;border-radius:50%;background:var(--acc);transition:transform .1s}
 #shoot:active span{transform:scale(.88)}
 .quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}
 .qb{border:0;background:var(--bar);color:var(--text);border-radius:16px;padding:12px 4px 10px;font:inherit;font-size:13px;
-display:flex;flex-direction:column;align-items:center;gap:6px}
+line-height:1.2;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
 .qb svg{width:24px;height:24px;stroke:var(--acc);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #sdline{color:var(--dim);font-size:13px;text-align:center;margin-top:16px}
 #pv{display:none;width:100%;border-radius:8px;background:var(--paper);margin-top:12px;image-rendering:pixelated}
@@ -103,12 +109,14 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
     <div><div id="lname">–</div><div class="dots" id="ldots"></div><div id="ldith"></div></div>
     <button class="rnd" id="lnext" aria-label="Nächster Look">›</button>
   </div>
-  <div class="evc"><button class="rnd" id="evm">−</button><div class="val" id="evv">0</div><button class="rnd" id="evp">+</button></div>
-  <div class="evl">Belichtung</div>
+  <div class="evc"><button class="rnd" id="evm" aria-label="Dunkler">−</button>
+    <div class="evm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><div class="val" id="evv">0</div></div>
+    <button class="rnd" id="evp" aria-label="Heller">+</button></div>
+  <div class="evl">Belichtung: dunkler − / + heller</div>
   <button id="shoot" data-a="shoot" aria-label="Foto auslösen"><span></span></button>
   <div class="quick">
-    <button class="qb" data-a="again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5"/></svg>Nochmal</button>
-    <button class="qb" data-a="feed"><svg viewBox="0 0 24 24"><path d="M6 3h12v8H6zM12 14v7M8 17l4 4 4-4"/></svg>Vorschub</button>
+    <button class="qb" data-a="again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5"/></svg>Letztes Bild drucken</button>
+    <button class="qb" data-a="feed"><svg viewBox="0 0 24 24"><path d="M6 3h12v8H6zM12 14v7M8 17l4 4 4-4"/></svg>Papier vorschieben</button>
     <button class="qb" data-a="test"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>Testdruck</button>
   </div>
   <div id="sdline"></div>
@@ -125,8 +133,9 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <section id="t-druck">
   <h2>Bild vom Handy drucken</h2>
   <div class="card">
-    <div class="row col"><div class="lab">Querformat drehen</div>
-      <div class="seg" id="rot"><button class="on" data-v="1">Ja (größer)</button><button data-v="0">Nein</button></div>
+    <div class="row col"><div class="lab">Querformat-Fotos längs drucken
+      <div class="fh">Längs = um 90° gedreht über die ganze Papierlänge, also deutlich größer. Hochformat-Fotos bleiben, wie sie sind.</div></div>
+      <div class="seg" id="rot"><button class="on" data-v="1">Längs (groß)</button><button data-v="0">Quer (klein)</button></div>
       <canvas id="pv"></canvas></div>
     <div class="btns">
       <label class="btn" for="file" id="pick">Foto wählen</label>
@@ -190,17 +199,22 @@ function stepper(f){const w=el('<div class="step"><button>−</button><div class
   const [m,p]=w.querySelectorAll('button'),v=w.querySelector('.val');
   const go=d=>{const c=ctl[f.k],n=Math.max(f.min,Math.min(f.max,c.v+d*(f.s||1)));if(n!==c.v)send(f,n)};
   m.onclick=()=>go(-1);p.onclick=()=>go(1);return {w,set(x){v.textContent=txt(f,x)}}}
+// Erklärung: in Spalten-Zeilen unter dem Namen, sonst als eigene Zeile unter Name und Regler
+function lab(r,f){const l=r.firstChild;l.textContent=f.l;if(!f.h)return;
+  const h=document.createElement('div');h.className='fh';h.textContent=f.h;
+  if(r.classList.contains('col'))l.append(h);else{r.classList.add('wrap');r.hint=h}}
+function fin(r){if(r.hint)r.append(r.hint);return r}
 function row(f){
-  if(f.t){const r=el('<div class="row col"><div class="lab"></div></div>');r.firstChild.textContent=f.l;
+  if(f.t){const r=el('<div class="row col"><div class="lab"></div></div>');lab(r,f);
     const i=el('<input type="text" maxlength="15" autocomplete="off" enterkeyhint="done">');r.append(i);
     i.onchange=()=>{const v=i.value.trim();if(v&&v!==ctl[f.k].v)sendText(f,v)};i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
     return [r,{set(v){if(document.activeElement!==i)i.value=v}}]}
-  if(f.b){const r=el('<div class="row"><div class="lab"></div><button class="sw"></button></div>');r.firstChild.textContent=f.l;
-    const b=r.lastChild;b.onclick=()=>send(f,ctl[f.k].v?0:1);return [r,{set(v){b.classList.toggle('on',!!v)}}]}
-  if(f.o){const r=el('<div class="row col"><div class="lab"></div><div class="seg"></div></div>');r.firstChild.textContent=f.l;
+  if(f.b){const r=el('<div class="row"><div class="lab"></div><button class="sw"></button></div>');lab(r,f);
+    const b=r.lastChild;b.onclick=()=>send(f,ctl[f.k].v?0:1);return [fin(r),{set(v){b.classList.toggle('on',!!v)}}]}
+  if(f.o){const r=el('<div class="row col"><div class="lab"></div><div class="seg"></div></div>');lab(r,f);
     const s=r.lastChild;if(f.o.length>4)s.classList.add('many');const bs=f.o.map((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>send(f,i);s.append(b);return b});
     return [r,{set(v){bs.forEach((b,i)=>b.classList.toggle('on',i==v))},opts(o){bs.forEach((b,i)=>b.textContent=o[i])}}]}
-  const r=el('<div class="row"><div class="lab"></div></div>');r.firstChild.textContent=f.l;const st=stepper(f);r.append(st.w);return [r,st]}
+  const r=el('<div class="row"><div class="lab"></div></div>');lab(r,f);const st=stepper(f);r.append(st.w);return [fin(r),st]}
 
 // Wo welches Feld landet: Looks-Tab, eigene Stellen, sonst Einstellungen nach Gruppe
 const SKIP={preset:1,exposure:1};const SPECIAL={protocol:'#protorow'};
