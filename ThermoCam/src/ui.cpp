@@ -13,6 +13,7 @@
 #include "imaging.h"
 #include "printer.h"
 #include "settings.h"
+#include "sound.h"
 #include "storage.h"
 #include "web.h"
 
@@ -71,6 +72,13 @@ static bool g_dragging = false;
 // Taster
 static bool g_btnLast = false;
 static uint32_t g_btnChange = 0;
+static uint32_t g_btnDownAt = 0;
+static bool g_btnArmed = true;        // nach dem Einschalten erst loslassen
+static bool g_shotFromButton = false;  // Druck/Speichern erst beim Loslassen
+static bool g_speakerOn = false;
+static bool g_evOpen = false;          // Belichtungs-Leiste eingeblendet
+static constexpr int EV_MIN = -4, EV_MAX = 4;  // Belichtungskorrektur in halben Blenden
+static uint32_t g_evAt = 0;
 
 // Handy-Verbindung
 static uint32_t g_remoteViews0 = 0;  // Seitenaufrufe beim Öffnen des QR-Bildschirms
@@ -202,41 +210,72 @@ static void submitOrDrop(printer::Job* j, const char* okMsg) {
   }
 }
 
-// Foto (farbig) und Druckbild im Hintergrund auf die SD-Karte schreiben
-static void saveToCard(camera_fb_t* fb, const Settings& s, const uint8_t* gray, int w, int h,
-                       const img::ProcParams& proc) {
-  if (s.sdSave == SdSave::Off || !storage::accepting()) return;
-  int cw, ch;
-  uint8_t* rgb = cam::captureColor(fb, s, cw, ch);
-  uint8_t* copy = nullptr;
-  if (rgb && s.sdSave == SdSave::Both) {
-    copy = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
-    if (copy) memcpy(copy, gray, (size_t)w * h);
-  }
-  if (!rgb || !storage::queuePhoto(rgb, cw, ch, copy, w, h, proc)) {
-    free(rgb);
-    free(copy);
-  }
+// Ein aufgenommenes Foto: Druckjob und (optional) Daten für die SD-Karte.
+// Beim Auslöser wird es erst beim Loslassen abgeschickt – wer die Taste zum Ausschalten
+// hält, bekommt keinen Druck.
+struct Shot {
+  printer::Job* job = nullptr;
+  uint8_t* rgb = nullptr;  // Farbfoto für die SD-Karte
+  int cw = 0, ch = 0;
+  uint8_t* gray = nullptr;  // Kopie fürs Druckbild auf der SD-Karte
+  int w = 0, h = 0;
+  img::ProcParams proc;
+  uint8_t turns = 0;  // Vierteldrehungen gegen den Uhrzeigersinn (Querformat)
+};
+static Shot g_pending;
+
+static uint8_t sdTurns(Orient o) {
+  return o == Orient::QuerLinks ? 1 : o == Orient::QuerRechts ? 3 : 0;
 }
 
-static void captureFrom(camera_fb_t* fb) {
+static void dropShot(Shot& sh) {
+  if (sh.job) {
+    free(sh.job->gray);
+    delete sh.job;
+  }
+  free(sh.rgb);
+  free(sh.gray);
+  sh = Shot();
+}
+
+static void commitShot(Shot& sh) {
+  if (!sh.job) return;
+  // Foto (farbig) und Druckbild im Hintergrund auf die SD-Karte schreiben
+  if (sh.rgb && !storage::queuePhoto(sh.rgb, sh.cw, sh.ch, sh.gray, sh.w, sh.h, sh.proc, sh.turns)) {
+    free(sh.rgb);
+    free(sh.gray);
+  }
+  ++g_shotCount;
+  char msg[32];
+  snprintf(msg, sizeof msg, "Foto %d  ->  Druck", g_shotCount);
+  submitOrDrop(sh.job, msg);
+  sh = Shot();
+}
+
+static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   const Settings& s = settings::get();
   int w, h;
   uint8_t* gray = cam::captureGray(fb, s, w, h);
   if (!gray) {
     toast("Kein Speicher");
-    return;
+    return false;
   }
   uint8_t lo = 0, hi = 255;
   if (settings::look(s).autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
-  const img::ProcParams proc = settings::procParams(s, lo, hi);
-  saveToCard(fb, s, gray, w, h, proc);
-  printer::Job* j = newJob(gray, w, h);
-  j->proc = proc;
-  ++g_shotCount;
-  char msg[32];
-  snprintf(msg, sizeof msg, "Foto %d  ->  Druck", g_shotCount);
-  submitOrDrop(j, msg);
+  sh.proc = settings::procParams(s, lo, hi);
+  sh.w = w;
+  sh.h = h;
+  sh.turns = sdTurns(s.orient);
+  if (s.sdSave != SdSave::Off && storage::accepting()) {
+    sh.rgb = cam::captureColor(fb, s, sh.cw, sh.ch);
+    if (sh.rgb && s.sdSave == SdSave::Both) {
+      sh.gray = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
+      if (sh.gray) memcpy(sh.gray, gray, (size_t)w * h);
+    }
+  }
+  sh.job = newJob(gray, w, h);
+  sh.job->proc = sh.proc;
+  return true;
 }
 
 static void testPrint() {
@@ -305,6 +344,8 @@ static void feedPaper() {
 // bleibt mindestens so weit vom Rand weg, dass es vollständig sichtbar ist.
 static constexpr int TITLE_H = 46;
 
+static constexpr int CB_R_ICON = 22;  // = Radius der runden Kamera-Knöpfe
+
 static void pill(int x, int y, int w, int h, uint16_t c) { canvas.fillRoundRect(x, y, w, h, h / 2, c); }
 
 static void roundButton(int cx, int cy, int r) {
@@ -324,9 +365,21 @@ static void menuIcon(int cx, int cy, uint16_t c) {
   for (int i = -1; i <= 1; ++i) canvas.fillRoundRect(cx - 10, cy - 2 + i * 7, 20, 4, 2, c);
 }
 
-static void againIcon(int cx, int cy, uint16_t c) {
-  canvas.fillArc(cx, cy, 10, 7, 30, 320, c);
-  canvas.fillTriangle(cx + 5, cy - 13, cx + 14, cy - 5, cx + 3, cy - 2, c);
+// Belichtungskorrektur: "+/−" mit Schrägstrich, bei Korrektur der Wert (orange)
+static void evIcon(int cx, int cy, int ev) {
+  if (!ev) {
+    canvas.fillRect(cx - 11, cy - 7, 9, 3, C_TEXT);  // +
+    canvas.fillRect(cx - 8, cy - 10, 3, 9, C_TEXT);
+    canvas.fillRect(cx + 2, cy + 5, 9, 3, C_TEXT);  // −
+    for (int t = 0; t < 2; ++t) canvas.drawLine(cx + 7 + t, cy - 11, cx - 7 + t, cy + 11, C_TEXT);
+    return;
+  }
+  canvas.drawCircle(cx, cy, CB_R_ICON, C_ACCENT);
+  canvas.drawCircle(cx, cy, CB_R_ICON - 1, C_ACCENT);
+  canvas.setFont(F_MED);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setTextColor(C_ACCENT);
+  canvas.drawString(settings::exposureText(ev).c_str(), cx, cy + 1);
 }
 
 static void plusMinus(int cx, int cy, bool plus, uint16_t c) {
@@ -401,6 +454,13 @@ static void openMenu() {
   applyLightSetting();
 }
 
+// Ausschalten (Menü, Handy, AI-Taste lange halten). Kehrt nicht zurück.
+static void shutdown() {
+  dropShot(g_pending);
+  settings::save();
+  board::powerOff();
+}
+
 static MenuItem header(const char* t) { return {Kind::Header, t, nullptr, nullptr}; }
 static MenuItem action(const char* t, std::function<void(int)> f) { return {Kind::Action, t, nullptr, f}; }
 
@@ -437,6 +497,8 @@ static void buildMenu() {
       }),
 
       header("BILD & DRUCK"),
+      {Kind::Value, "Belichtung", [] { return settings::exposureText(S().exposure); },
+       [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
       {Kind::Value, "Format", [] { return String(settings::formatName(S().format)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
       {Kind::Value, "Druckdichte", [] { return String(S().density); },
@@ -449,6 +511,10 @@ static void buildMenu() {
       {Kind::Toggle, "Kopfüber", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
 
       header("KAMERA"),
+      {Kind::Value, "Ausrichtung", [] { return String(settings::orientName(S().orient)); },
+       [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
+      {Kind::Toggle, "Auslöseton", [] { return onOff(S().shutterSound); },
+       [](int) { S().shutterSound = !S().shutterSound; }},
       {Kind::Value, "Licht", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
       {Kind::Value, "Display", [] { return String(S().lcdLevel); },
@@ -480,10 +546,7 @@ static void buildMenu() {
       action("Drucker vergessen", [](int) { printer::forget(); }),
 
       header("SYSTEM"),
-      action("Ausschalten", [](int) {
-        settings::save();
-        board::powerOff();
-      }),
+      action("Ausschalten", [](int) { shutdown(); }),
   };
 }
 
@@ -749,10 +812,7 @@ static void serviceWeb() {
         break;
       case web::Cmd::TestPrint: testPrint(); break;
       case web::Cmd::Feed: feedPaper(); break;
-      case web::Cmd::PowerOff:
-        settings::save();
-        board::powerOff();
-        break;
+      case web::Cmd::PowerOff: shutdown(); break;
       default: break;
     }
   }
@@ -804,15 +864,63 @@ static void serviceWeb() {
 
 // ------------------------------------------------------- Kamera-Ansicht ----
 // Bedienelemente (eingeblendet):
-//      [☰]        ● MX06        [↻]
+//      [☰]        ● MX06        [±]     ± = Belichtungskorrektur
 //
 //                Vollbild
 //
 //      [‹]     ••• Natürlich     [›]
-static constexpr int CB_R = 22;                       // Radius der runden Knöpfe
-static constexpr int CB_L = 46, CB_R_X = cfg::LCD_W - 46;
-static constexpr int CB_TOP = 40, CB_BOT = cfg::LCD_H - 40;
-static constexpr int CB_HIT = 32;                     // großzügige Touch-Fläche
+//
+// Querformat: Kamera und Display drehen sich gemeinsam, das Sucherbild stimmt also
+// immer. Gedreht werden nur Bedienelemente, Hinweise und die Touch-Koordinaten
+// (Rotation des Canvas gilt nur fürs Zeichnen, nicht für pushSprite).
+static int VW() { return canvas.width(); }  // Größe der (evtl. gedrehten) Ansicht
+static int VH() { return canvas.height(); }
+
+static uint8_t viewRotation() {
+  switch (settings::get().orient) {
+    case Orient::QuerLinks: return 1;   // Oberkante der Ansicht = rechter Displayrand
+    case Orient::QuerRechts: return 3;  // Oberkante der Ansicht = linker Displayrand
+    default: return 0;
+  }
+}
+
+// Touch (Display hochkant) -> Koordinaten der Ansicht
+static void toView(int& x, int& y) {
+  const int px = x, py = y;
+  switch (viewRotation()) {
+    case 1:
+      x = py;
+      y = cfg::LCD_W - 1 - px;
+      break;
+    case 3:
+      x = cfg::LCD_H - 1 - py;
+      y = px;
+      break;
+    default: break;
+  }
+}
+
+static constexpr int CB_R = CB_R_ICON;  // Radius der runden Knöpfe
+static constexpr int CB_L = 46, CB_TOP = 40;
+static constexpr int CB_HIT = 32;  // großzügige Touch-Fläche
+static int cbRX() { return VW() - 46; }
+static int cbBot() { return VH() - 40; }
+
+static constexpr uint32_t EV_SHOW_MS = 4000;  // Leiste blendet sich danach aus
+static constexpr int EV_H = 44;
+static int evBarW() { return std::min(VW() - 32, 216); }
+static int evBarX() { return (VW() - evBarW()) / 2; }
+static int evBarY() { return CB_TOP + CB_R + 12; }
+
+static void changeExposure(int d) {
+  clampAdd(S().exposure, d, EV_MIN, EV_MAX);
+  settings::markDirty();
+  g_evOpen = true;
+  g_evAt = millis();
+}
+
+// Taste lange halten = ausschalten
+static constexpr uint32_t HOLD_HINT_MS = 600;  // ab hier Hinweis; das Foto wird verworfen
 
 // Akku des Druckers: Füllstand (wenn bekannt), rot bei "Akku schwach". 16 x 9 Pixel.
 static constexpr int BAT_W = 16;
@@ -832,11 +940,11 @@ static void drawControls() {
   const printer::Status st = printer::status();
   const Settings& s = settings::get();
 
-  // oben: Menü, Status, Nochmal
+  // oben: Menü, Status, Belichtung
   roundButton(CB_L, CB_TOP, CB_R);
   menuIcon(CB_L, CB_TOP, web::active() ? C_ACCENT : C_TEXT);
-  roundButton(CB_R_X, CB_TOP, CB_R);
-  againIcon(CB_R_X, CB_TOP, C_TEXT);
+  roundButton(cbRX(), CB_TOP, CB_R);
+  evIcon(cbRX(), CB_TOP, s.exposure);
 
   uint16_t dot = C_WARN;
   char txt[32];
@@ -856,8 +964,8 @@ static void drawControls() {
   const int qw = st.queued > 0 ? 18 : 0;  // Warteschlange als kleine Zahl im Kreis
   const bool bat = st.state == printer::State::Ready && hasBattery(st);
   const int bw = bat ? BAT_W + 8 : 0;
-  const int sw = std::min(100, (int)canvas.textWidth(txt) + 26 + qw + bw);
-  const int sx = (cfg::LCD_W - sw) / 2;
+  const int sw = std::min(VW() - 140, (int)canvas.textWidth(txt) + 26 + qw + bw);
+  const int sx = (VW() - sw) / 2;
   pill(sx, 8, sw, 24, C_BAR);
   canvas.fillCircle(sx + 12, 20, 4, dot);
   canvas.setClipRect(sx + 20, 8, sw - 24 - qw - bw, 24);
@@ -873,21 +981,82 @@ static void drawControls() {
   }
 
   // unten: Look wechseln
-  roundButton(CB_L, CB_BOT, CB_R);
-  chevron(CB_L - 2, CB_BOT, -1, 8, C_ACCENT);
-  roundButton(CB_R_X, CB_BOT, CB_R);
-  chevron(CB_R_X + 2, CB_BOT, +1, 8, C_ACCENT);
+  const int bot = cbBot(), rx = cbRX();
+  roundButton(CB_L, bot, CB_R);
+  chevron(CB_L - 2, bot, -1, 8, C_ACCENT);
+  roundButton(rx, bot, CB_R);
+  chevron(rx + 2, bot, +1, 8, C_ACCENT);
 
-  const int lx = CB_L + CB_R + 6, lw = CB_R_X - CB_R - 6 - lx;  // Platz zwischen den Pfeilen
-  pill(lx, CB_BOT - 19, lw, 38, C_BAR);
+  const int lx = CB_L + CB_R + 6, lw = rx - CB_R - 6 - lx;  // Platz zwischen den Pfeilen
+  pill(lx, bot - 19, lw, 38, C_BAR);
   for (int i = 0; i < kLooks; ++i)
-    canvas.fillCircle(cfg::LCD_W / 2 - 8 + i * 8, CB_BOT - 9, 2, i == s.preset % kLooks ? C_ACCENT : C_DIM);
+    canvas.fillCircle(VW() / 2 - 8 + i * 8, bot - 9, 2, i == s.preset % kLooks ? C_ACCENT : C_DIM);
   canvas.setFont(F_MED);
-  canvas.setClipRect(lx + 6, CB_BOT - 19, lw - 12, 38);
+  canvas.setClipRect(lx + 6, bot - 19, lw - 12, 38);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString(settings::look(s).name, cfg::LCD_W / 2, CB_BOT + 7);
+  canvas.drawString(settings::look(s).name, VW() / 2, bot + 7);
   canvas.clearClipRect();
+}
+
+// Leiste unter dem ±-Knopf:  ( − )   Belichtung +0.5   ( + )
+//                                    ' ' ' ' | ' ' ' '
+static void drawEvBar() {
+  const int ev = settings::get().exposure;
+  const int w = evBarW(), x = evBarX(), y = evBarY(), cy = y + EV_H / 2;
+  pill(x, y, w, EV_H, C_BAR);
+  canvas.drawRoundRect(x, y, w, EV_H, EV_H / 2, C_BAR2);
+  const int bl = x + EV_H / 2, br = x + w - EV_H / 2, br2 = EV_H / 2 - 5;
+  canvas.fillCircle(bl, cy, br2, C_BAR2);
+  canvas.fillCircle(br, cy, br2, C_BAR2);
+  const uint16_t cm = ev > EV_MIN ? C_TEXT : C_DIM, cp = ev < EV_MAX ? C_TEXT : C_DIM;
+  canvas.fillRoundRect(bl - 8, cy - 2, 16, 4, 2, cm);
+  canvas.fillRoundRect(br - 8, cy - 2, 16, 4, 2, cp);
+  canvas.fillRoundRect(br - 2, cy - 8, 4, 16, 2, cp);
+  // Wert
+  const int mx = x + w / 2;
+  canvas.setFont(F_SMALL);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setTextColor(ev ? C_ACCENT : C_TEXT);
+  canvas.drawString(("Belichtung " + settings::exposureText(ev)).c_str(), mx, cy - 7);
+  // Skala
+  const int step = std::min(12, (w - 2 * EV_H - 8) / (EV_MAX - EV_MIN));
+  for (int i = EV_MIN; i <= EV_MAX; ++i) {
+    const int tx = mx + i * step;
+    const int th = i == 0 ? 7 : (i % 2 ? 3 : 5);
+    canvas.fillRect(tx, cy + 13 - th, 1 + (i == 0), th, C_DIM);
+  }
+  canvas.fillCircle(mx + ev * step, cy + 12, 3, C_ACCENT);
+}
+
+// Antippen in der Leiste: − / + / Mitte = zurück auf 0. false = nicht getroffen.
+static bool evBarTap(int x, int y) {
+  const int w = evBarW(), bx = evBarX(), by = evBarY();
+  if (y < by - 6 || y > by + EV_H + 6 || x < bx - 6 || x > bx + w + 6) return false;
+  if (x < bx + EV_H + 6) changeExposure(-1);
+  else if (x > bx + w - EV_H - 6) changeExposure(+1);
+  else {
+    S().exposure = 0;
+    changeExposure(0);
+  }
+  return true;
+}
+
+// Taste wird gehalten: "Ausschalten" mit Fortschritt
+static void drawPowerHold() {
+  if (!g_btnLast || !g_btnArmed) return;
+  const uint32_t held = millis() - g_btnDownAt;
+  if (held < HOLD_HINT_MS) return;
+  const float f = std::min(1.0f, (float)(held - HOLD_HINT_MS) / (cfg::POWER_OFF_HOLD_MS - HOLD_HINT_MS));
+  const int w = 176, h = 70, x = (VW() - w) / 2, y = (VH() - h) / 2;
+  canvas.fillRoundRect(x, y, w, h, 16, C_BAR);
+  canvas.drawRoundRect(x, y, w, h, 16, C_BAR2);
+  canvas.setFont(F_MED);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setTextColor(C_TEXT);
+  canvas.drawString("Ausschalten …", VW() / 2, y + 22);
+  canvas.fillRoundRect(x + 20, y + 44, w - 40, 8, 4, C_BAR2);
+  canvas.fillRoundRect(x + 20, y + 44, std::max(8, (int)((w - 40) * f)), 8, 4, C_ERR);
 }
 
 static void drawToast() {
@@ -895,12 +1064,12 @@ static void drawToast() {
   if (millis() - g_lookToastAt < 900) {
     const Look& l = settings::look(settings::get());
     canvas.setFont(F_BIG);
-    const int w = std::min(cfg::LCD_W - 30, (int)canvas.textWidth(l.name) + 40);
-    const int y = cfg::LCD_H / 2 - 26;
-    canvas.fillRoundRect((cfg::LCD_W - w) / 2, y, w, 52, 14, C_BAR);
+    const int w = std::min(VW() - 30, (int)canvas.textWidth(l.name) + 40);
+    const int y = VH() / 2 - 26;
+    canvas.fillRoundRect((VW() - w) / 2, y, w, 52, 14, C_BAR);
     canvas.setTextColor(C_ACCENT);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-    canvas.drawString(l.name, cfg::LCD_W / 2, y + 26);
+    canvas.drawString(l.name, VW() / 2, y + 26);
   }
   const printer::Status st = printer::status();
   const char* msg = nullptr;
@@ -912,13 +1081,13 @@ static void drawToast() {
   if (st.messageAt && millis() - st.messageAt < 2500 && st.messageAt > at) msg = st.message;
   if (!msg || !msg[0]) return;
   canvas.setFont(F_MED);
-  if (canvas.textWidth(msg) > cfg::LCD_W - 64) canvas.setFont(F_SMALL);  // lange Meldung
-  const int w = std::min(cfg::LCD_W - 40, (int)canvas.textWidth(msg) + 24);
-  const int y = cfg::LCD_H - 100;
-  canvas.fillRoundRect((cfg::LCD_W - w) / 2, y, w, 30, 15, C_BAR);
+  if (canvas.textWidth(msg) > VW() - 64) canvas.setFont(F_SMALL);  // lange Meldung
+  const int w = std::min(VW() - 40, (int)canvas.textWidth(msg) + 24);
+  const int y = VH() - 100;
+  canvas.fillRoundRect((VW() - w) / 2, y, w, 30, 15, C_BAR);
   canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-  canvas.drawString(msg, cfg::LCD_W / 2, y + 15);
+  canvas.drawString(msg, VW() / 2, y + 15);
 }
 
 // Zeitmessung der Vorschau (Mittelwerte im seriellen Monitor alle 5 s)
@@ -981,28 +1150,51 @@ static void shoot(camera_fb_t*& fb) {
     fb = cam::grab();
     board::setLight(false);
   }
-  if (fb) captureFrom(fb);
+  if (s.shutterSound) {
+    board::setSpeaker(true);  // wird in loop() wieder stumm geschaltet
+    g_speakerOn = true;
+    sound::shutter();
+  }
+  Shot sh;
+  if (fb && captureFrom(fb, sh)) {
+    // Taste noch gedrückt: erst beim Loslassen drucken (langes Halten = Ausschalten)
+    if (g_shotFromButton && g_btnLast) {
+      dropShot(g_pending);
+      g_pending = sh;
+    } else {
+      commitShot(sh);
+    }
+  }
+  g_shotFromButton = false;
   g_freezeUntil = millis() + 350;
   g_flashUntil = millis() + 90;
 }
 
 static void cameraTap(int x, int y) {
+  const int rx = cbRX(), bot = cbBot();
+  if (g_evOpen) {  // Belichtungs-Leiste offen: bedienen oder (daneben) schließen
+    if (evBarTap(x, y)) return;
+    if (!(g_controls && hitCircle(x, y, rx, CB_TOP, CB_HIT))) {
+      g_evOpen = false;
+      return;
+    }
+  }
   if (!g_controls) {  // ausgeblendet: jeder Tipp blendet ein
     g_controls = true;
     return;
   }
   if (hitCircle(x, y, CB_L, CB_TOP, CB_HIT)) {
     openMenu();
-  } else if (hitCircle(x, y, CB_R_X, CB_TOP, CB_HIT)) {
-    printer::reprintLast();
-    toast("Nochmal drucken");
-  } else if (hitCircle(x, y, CB_L, CB_BOT, CB_HIT)) {
+  } else if (hitCircle(x, y, rx, CB_TOP, CB_HIT)) {
+    g_evOpen = !g_evOpen;
+    g_evAt = millis();
+  } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
-  } else if (hitCircle(x, y, CB_R_X, CB_BOT, CB_HIT)) {
+  } else if (hitCircle(x, y, rx, bot, CB_HIT)) {
     switchLook(+1);
-  } else if (y > CB_BOT - 26 && x > CB_L + CB_R && x < CB_R_X - CB_R) {
+  } else if (y > bot - 26 && x > CB_L + CB_R && x < rx - CB_R) {
     switchLook(+1);  // Look-Anzeige
-  } else if (y < 36 && x > 70 && x < 170) {
+  } else if (y < 36 && x > 70 && x < VW() - 70) {
     g_screen = Screen::Printers;  // Status antippen -> Drucker
     printer::startScan();
     applyLightSetting();
@@ -1015,25 +1207,35 @@ static void cameraSwipe(int dx, int dy) {
   if (abs(dx) > abs(dy)) {
     switchLook(dx < 0 ? 1 : -1);
   } else {
-    Look& l = LK();
-    clampAdd(l.brightness, dy < 0 ? 1 : -1, -5, 5);
-    toast("Helligkeit %+d", l.brightness);
-    settings::markDirty();
+    changeExposure(dy < 0 ? 1 : -1);  // hoch = heller
   }
 }
 
 // ------------------------------------------------------------ Eingaben ----
 static void handleInput() {
-  // Hardware-Auslöser (GPIO0): löst sofort beim Drücken aus
+  // Hardware-Auslöser (GPIO0): nimmt sofort beim Drücken auf, gedruckt und gespeichert
+  // wird beim Loslassen. Lange halten = ausschalten (das Foto wird dann verworfen).
   const bool btn = board::shutterDown();
   if (btn != g_btnLast && millis() - g_btnChange > 40) {
     g_btnChange = millis();
     g_btnLast = btn;
-    if (btn) {
+    if (btn && g_btnArmed) {
+      g_btnDownAt = millis();
       if (g_screen != Screen::Camera) goCamera();
       g_shootRequest = true;
+      g_shotFromButton = true;
+    } else if (!btn) {
+      if (!g_btnArmed) {
+        g_btnArmed = true;  // Einschalt-Druck ist vorbei
+      } else if (millis() - g_btnDownAt < HOLD_HINT_MS) {
+        commitShot(g_pending);
+      } else if (g_pending.job) {
+        dropShot(g_pending);
+        toast("Foto verworfen");
+      }
     }
   }
+  if (g_btnLast && g_btnArmed && millis() - g_btnDownAt >= cfg::POWER_OFF_HOLD_MS) shutdown();
 
   int x, y;
   const bool down = board::readTouch(x, y);
@@ -1055,17 +1257,22 @@ static void handleInput() {
     g_touchDown = false;
     g_dirty = true;
     const int dx = g_tx - g_tx0, dy = g_ty - g_ty0;
-    if (!g_dragging) {
+    if (g_screen == Screen::Camera) {  // Kamera-Ansicht kann gedreht sein (Querformat)
+      int x0 = g_tx0, y0 = g_ty0, x1 = g_tx, y1 = g_ty;
+      toView(x0, y0);
+      toView(x1, y1);
+      if (!g_dragging) cameraTap(x0, y0);
+      else if (abs(dx) > 30 || abs(dy) > 30) cameraSwipe(x1 - x0, y1 - y0);
+      applyLightSetting();
+    } else if (!g_dragging) {
       switch (g_screen) {
-        case Screen::Camera: cameraTap(g_tx0, g_ty0); break;
         case Screen::Menu: menuTap(g_tx0, g_ty0); break;
         case Screen::Edit: editTap(g_tx0, g_ty0); break;
         case Screen::Printers: printersTap(g_tx0, g_ty0); break;
         case Screen::Remote: remoteTap(g_tx0, g_ty0); break;
+        default: break;
       }
       applyLightSetting();
-    } else if (g_screen == Screen::Camera && (abs(dx) > 30 || abs(dy) > 30)) {
-      cameraSwipe(dx, dy);
     }
   }
 }
@@ -1095,6 +1302,11 @@ void begin(bool cameraOk) {
   canvas.createSprite(cfg::LCD_W, cfg::LCD_H);
   initPreview();
   buildMenu();
+  // Taste beim Start gedrückt (= Einschalten aus dem Tiefschlaf): erst nach dem
+  // Loslassen wieder als Auslöser werten
+  g_btnLast = board::shutterDown();
+  g_btnArmed = !g_btnLast;
+  g_btnChange = millis();
   applyLightSetting();
 }
 
@@ -1112,14 +1324,20 @@ void loop() {
       shoot(fb);
     } else if (g_shootRequest && !g_cameraOk) {
       g_shootRequest = false;
+      g_shotFromButton = false;
       toast("Keine Kamera");
     }
     if (!frozen) renderCameraFrame(fb);
     cam::release(fb);
 
+    canvas.setRotation(viewRotation());  // nur Overlay; das Sucherbild steht schon richtig
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
+    if (g_evOpen && millis() - g_evAt > EV_SHOW_MS) g_evOpen = false;
     if (g_controls) drawControls();
+    if (g_evOpen) drawEvBar();
     drawToast();
+    drawPowerHold();
+    canvas.setRotation(0);
     t0 = micros();
     pushCanvas();
     g_tPush += micros() - t0;
@@ -1164,6 +1382,12 @@ void loop() {
       pushCanvas();
     }
     delay(15);
+  }
+
+  // Verstärker nach dem Auslöseton wieder stumm (I2C nur aus diesem Task)
+  if (g_speakerOn && !sound::busy()) {
+    board::setSpeaker(false);
+    g_speakerOn = false;
   }
 
   // Status-LED: blau beim Drucken

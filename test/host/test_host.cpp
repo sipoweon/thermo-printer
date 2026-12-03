@@ -187,6 +187,23 @@ int main() {
     img::buildLut(t, lut);
     expectTrue("gamma lightens", lut[128] > 150);
 
+    // Belichtungskorrektur: +1 Blende hellt auf, -1 dunkelt ab, Weiß/Schwarz bleiben
+    t.gamma10 = 10;
+    uint8_t up[256], down[256];
+    t.exposure = 2;  // halbe Blenden
+    img::buildLut(t, up);
+    t.exposure = -2;
+    img::buildLut(t, down);
+    t.exposure = 0;
+    img::buildLut(t, lut);
+    expectTrue("ev 0 = identity", lut[100] == 100);
+    expectTrue("ev +1 brighter", up[100] > 125 && up[100] < 140);  // 100 * 2^(1/2.2) ~ 137
+    expectTrue("ev -1 darker", down[100] < 80 && down[100] > 65);  // 100 / 2^(1/2.2) ~ 73
+    expectTrue("ev +1 clips highlights", up[220] == 255 && up[0] == 0);
+    bool mono = true;
+    for (int i = 1; i < 256; ++i) mono &= up[i] >= up[i - 1] && down[i] >= down[i - 1];
+    expectTrue("ev monotonic", mono);
+
     // Abtastung: weißes RGB565-Bild -> 255
     static uint8_t fb[64 * 48 * 2];
     memset(fb, 0xFF, sizeof fb);

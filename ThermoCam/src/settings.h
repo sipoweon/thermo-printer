@@ -1,6 +1,7 @@
 // Einstellungen (im NVS-Flash gespeichert)
 #pragma once
 
+#include <Arduino.h>  // String
 #include <stdint.h>
 
 #include "imaging.h"
@@ -13,6 +14,9 @@ enum class ProtoChoice : uint8_t { Auto = 0, V5G, V5X, COUNT };
 enum class Speed : uint8_t { Fast = 0, Normal, Slow, COUNT };
 // Was beim Auslösen auf der microSD-Karte landet
 enum class SdSave : uint8_t { Off = 0, Photo, Both, COUNT };
+// Wie die Kamera gehalten wird (dreht die Bedienelemente und die Fotos auf der SD-Karte).
+// QuerLinks = gegen den Uhrzeigersinn gedreht (Oberkante zeigt nach links).
+enum class Orient : uint8_t { Hoch = 0, QuerLinks, QuerRechts, COUNT };
 
 // Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
 // Drei Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
@@ -28,7 +32,7 @@ struct Look {
 constexpr int kLooks = 3;
 
 struct Settings {
-  uint8_t version = 7;
+  uint8_t version = 8;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       {"Natürlich", img::Dither::Atkinson, 0, 1, 12, 1, true},
@@ -49,6 +53,9 @@ struct Settings {
   char printerName[24] = "";
   SdSave sdSave = SdSave::Both;  // neu in v7 (immer hinten anhängen)
   bool fastCam = true;           // Kameratakt 20 statt 10 MHz: ~11 statt ~6 Bilder/s
+  int8_t exposure = 0;           // neu in v8: Belichtungskorrektur in halben Blenden, -4..+4
+  Orient orient = Orient::Hoch;
+  bool shutterSound = true;
 };
 
 namespace settings {
@@ -68,6 +75,8 @@ const char* lightName(Light l);
 const char* protoName(ProtoChoice p);
 const char* speedName(Speed s);
 const char* sdSaveName(SdSave v);
+const char* orientName(Orient o);
+String exposureText(int halfSteps);  // "+0.5", "-1", "0"
 uint8_t speedValue(Speed s);  // V5G-Befehl BD: Schrittzeit des Motors (größer = langsamer)
 
 img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi);

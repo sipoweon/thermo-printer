@@ -66,6 +66,7 @@ static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
 static const char* sdName(int i) { return settings::sdSaveName((SdSave)i); }
+static const char* orientName(int i) { return settings::orientName((Orient)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
 static Look& L(Settings& s) { return settings::look(s); }
 static const Look& L(const Settings& s) { return settings::look(s); }
@@ -88,6 +89,8 @@ static const Field kFields[] = {
     {"autolevel", "Auto-Kontrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)L(s).autoLevel; }, [](Settings& s, int v) { L(s).autoLevel = v != 0; }},
 
+    {"exposure", "Belichtung (Blenden)", "Bild", -4, 4, 1, 2, "", false, nullptr, false,
+     [](const Settings& s) { return (int)s.exposure; }, [](Settings& s, int v) { s.exposure = (int8_t)v; }},
     {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
     {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
@@ -105,6 +108,10 @@ static const Field kFields[] = {
     {"sdsave", "Auf SD-Karte speichern", "SD-Karte", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
      false, [](const Settings& s) { return (int)s.sdSave; }, [](Settings& s, int v) { s.sdSave = (SdSave)v; }},
 
+    {"orient", "Ausrichtung", "Kamera", 0, (int)Orient::COUNT - 1, 1, 0, "", false, orientName, false,
+     [](const Settings& s) { return (int)s.orient; }, [](Settings& s, int v) { s.orient = (Orient)v; }},
+    {"sound", "Auslöseton", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
+     [](const Settings& s) { return (int)s.shutterSound; }, [](Settings& s, int v) { s.shutterSound = v != 0; }},
     {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,

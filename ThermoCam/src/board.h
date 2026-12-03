@@ -24,6 +24,9 @@ void setLight(bool on);            // Zusatzlicht
 void setRgb(uint8_t r, uint8_t g, uint8_t b);
 bool shutterDown();                // AI-Taste gedrückt?
 bool readTouch(int& x, int& y);    // korrigierte Display-Koordinaten
+void setSpeaker(bool on);          // Lautsprecher-Verstärker (sonst stumm)
+// Aus: Display, Licht und Peripherie abschalten, Tiefschlaf. Ein kurzer Druck auf die
+// AI-Taste (GPIO0) weckt die Kamera wieder (= Neustart). Wartet, bis die Taste losgelassen ist.
 void powerOff();
 
 // Display und SD-Karte teilen sich die CS-Leitung: Zugriffe gegenseitig ausschließen

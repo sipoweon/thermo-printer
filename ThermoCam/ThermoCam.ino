@@ -9,6 +9,7 @@
 #include "src/camera.h"
 #include "src/printer.h"
 #include "src/settings.h"
+#include "src/sound.h"
 #include "src/ui.h"
 #include "src/storage.h"
 #include "src/web.h"
@@ -31,6 +32,7 @@ void setup() {
   board::setBacklight(settings::get().lcdLevel);
 
   const bool camOk = cam::begin(settings::get().fastCam);
+  sound::begin();  // Auslöseton (I2S), Verstärker bleibt bis zum Ton stumm
   printer::begin();
   web::begin();
   ui::begin(camOk);

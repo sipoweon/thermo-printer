@@ -1,6 +1,7 @@
 #include "board.h"
 
 #include <Arduino.h>
+#include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -173,10 +174,25 @@ bool readTouch(int& x, int& y) {
   return true;
 }
 
+void setSpeaker(bool on) {
+  if (g_awOk) awBit(REG_OUT0 + cfg::AW_MUTE / 8, cfg::AW_MUTE % 8, !on);
+}
+
 void powerOff() {
   setBacklight(0);
   setLight(false);
+  setRgb(0, 0, 0);
+  setSpeaker(false);
   if (g_awOk) awBit(REG_OUT0 + cfg::AW_POWER / 8, cfg::AW_POWER % 8, false);
+  // Geweckt wird bei LOW an GPIO0: erst loslassen, sonst sofort wieder an
+  while (shutterDown()) delay(10);
+  delay(50);  // Prellen abwarten
+  Serial.println("[board] aus (Tiefschlaf, AI-Taste weckt)");
+  Serial.flush();
+  // Pull-up im Tiefschlaf selbst halten (unabhängig von der abgeschalteten Peripherie)
+  rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);
+  rtc_gpio_pulldown_dis((gpio_num_t)cfg::PIN_SHUTTER);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)cfg::PIN_SHUTTER, 0);
   esp_deep_sleep_start();
 }
 

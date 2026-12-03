@@ -107,7 +107,7 @@ input[type=file]{display:none}
 const $=s=>document.querySelector(s);
 const ctl={};let built=false,fails=0;
 async function api(p,o){const r=await fetch(p,Object.assign({cache:'no-store'},o||{}));return r.json()}
-function txt(f,v){if(f.o)return f.o[v];let s=f.d?(v/f.d).toFixed(1):(f.min<0&&v>0?'+'+v:''+v);return s+(f.u||'')}
+function txt(f,v){if(f.o)return f.o[v];let s=f.d?(v/f.d).toFixed(1):''+v;if(f.min<0&&v>0)s='+'+s;return s+(f.u||'')}
 function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild}
 function build(fields){
   const root=$('#set');let card=null,grp='',sdCard=null,lookCard=null;

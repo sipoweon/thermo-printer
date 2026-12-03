@@ -61,6 +61,12 @@ constexpr int CAM_H = 480;
 // ----------------------------------------------------------- Taster ----
 // "AI-Taste" = GPIO0 (low-aktiv). Dient als Auslöser.
 constexpr int PIN_SHUTTER = 0;
+constexpr uint32_t POWER_OFF_HOLD_MS = 2000;  // so lange halten = ausschalten
+
+// ------------------------------------------- Lautsprecher (NS4168, I2S) ----
+constexpr int PIN_I2S_BCLK = 5;
+constexpr int PIN_I2S_WS = 4;
+constexpr int PIN_I2S_DOUT = 3;
 
 // ------------------------------------------------- IO-Expander AW9523 ----
 constexpr uint8_t AW9523_ADDR = 0x5A;

@@ -28,6 +28,7 @@ struct SaveJob {
   uint8_t* gray;
   int gw, gh;
   img::ProcParams print;
+  uint8_t turns;
 };
 
 static SPIClass g_spi(FSPI);
@@ -186,6 +187,34 @@ static size_t jpgOut(void* arg, size_t index, const void* data, size_t len) {
   return len;
 }
 
+// Bild um Vierteldrehungen gegen den Uhrzeigersinn drehen (neuer PSRAM-Puffer).
+// Bei Speichermangel bleibt es ungedreht.
+template <typename T>
+static void rotate(T*& buf, int& w, int& h, uint8_t turns) {
+  turns &= 3;
+  if (!turns || !buf) return;
+  T* out = (T*)heap_caps_malloc((size_t)w * h * sizeof(T), MALLOC_CAP_SPIRAM);
+  if (!out) return;
+  const int W = w, H = h;
+  if (turns == 2) {
+    for (size_t i = 0, n = (size_t)W * H; i < n; ++i) out[n - 1 - i] = buf[i];
+  } else {
+    // neue Breite = H, neue Höhe = W
+    for (int y = 0; y < H; ++y) {
+      const T* src = buf + (size_t)y * W;
+      for (int x = 0; x < W; ++x) {
+        const int nx = turns == 1 ? y : H - 1 - y;
+        const int ny = turns == 1 ? W - 1 - x : x;
+        out[(size_t)ny * H + nx] = src[x];
+      }
+    }
+    w = H;
+    h = W;
+  }
+  free(buf);
+  buf = out;
+}
+
 static void save(SaveJob& j) {
   const int nr = g_lastNumber + 1;
   char path[48];
@@ -194,6 +223,9 @@ static void save(SaveJob& j) {
   // Farbfoto als JPEG (Kodieren ohne Sperre, Schreiben in Häppchen)
   JpgBuf jpg;
   if (j.rgb) {
+    uint16_t* px = (uint16_t*)j.rgb;
+    rotate(px, j.w, j.h, j.turns);
+    j.rgb = (uint8_t*)px;
     const bool enc = fmt2jpg_cb(j.rgb, (size_t)j.w * j.h * 2, j.w, j.h, PIXFORMAT_RGB565,
                                 kJpegQuality, jpgOut, &jpg);
     free(j.rgb);
@@ -210,6 +242,7 @@ static void save(SaveJob& j) {
   // Druckbild: gleiche Rasterung wie beim Drucker
   if (ok && j.gray) {
     img::process(j.gray, j.gw, j.gh, j.print);
+    rotate(j.gray, j.gw, j.gh, j.turns);
     size_t bmpLen = 0;
     uint8_t* bmp = img::makeBmp1(j.gray, j.gw, j.gh, bmpLen);
     if (bmp) {
@@ -279,9 +312,9 @@ bool accepting() {
 }
 
 bool queuePhoto(uint8_t* rgb565, int w, int h, uint8_t* gray, int gw, int gh,
-                const img::ProcParams& print) {
+                const img::ProcParams& print, uint8_t turns) {
   if (!accepting()) return false;
-  SaveJob j{rgb565, w, h, gray, gw, gh, print};
+  SaveJob j{rgb565, w, h, gray, gw, gh, print, turns};
   return xQueueSend(g_jobs, &j, 0) == pdTRUE;
 }
 

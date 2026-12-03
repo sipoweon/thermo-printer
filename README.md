@@ -32,6 +32,9 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
+- **Belichtungskorrektur** ±2 Blenden direkt im Sucher, **Querformat** (Bedienung und
+  SD-Fotos gedreht), **Auslöseton** über den eingebauten Lautsprecher.
+- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, kurz drücken = an.
 - **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
@@ -47,7 +50,7 @@ Bei anderen Formaten ist der Bereich außerhalb des Drucks abgedunkelt. Die Bedi
 sind groß und halten Abstand zu den runden Display-Ecken:
 
 ```
-   [☰]        ● MX06        [↻]
+   [☰]        ● MX06        [±]
 
                 Vollbild
 
@@ -56,14 +59,16 @@ sind groß und halten Abstand zu den runden Display-Ecken:
 
 | Aktion | Wirkung |
 |---|---|
-| **AI-Taste** (GPIO0) | Foto aufnehmen und drucken |
+| **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
+| **AI-Taste** 2 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
+| **AI-Taste** im ausgeschalteten Zustand | einschalten |
 | Vorschau antippen | Bedienelemente aus-/einblenden |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü (erster Eintrag: „Am Handy einstellen" mit QR-Code) |
-| **↻** oben rechts | letztes Foto erneut drucken |
+| **±** oben rechts | Belichtungskorrektur: Leiste mit − / +, Mitte antippen = 0 |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
-| Wischen hoch/runter | Helligkeit des aktuellen Looks +/− |
+| Wischen hoch/runter | Belichtung +/− (halbe Blende je Wisch) |
 
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
@@ -75,6 +80,31 @@ klassischen V5G-Drucker (GB01, MX06 …) melden laut den bekannten Protokollbesc
 den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im seriellen
 Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
 herausfinden.
+
+**Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
+zeigt der Knopf oben rechts den Wert (z. B. `+1`) orange umrandet. Sie wirkt wie eine
+längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
+„−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
+**Nochmal drucken** gibt es weiter im Menü (DRUCKER → „Letztes Bild nochmal“) und auf der
+Handy-Seite.
+
+**Querformat:** Menü → KAMERA → **Ausrichtung** „Quer links“ (Kamera gegen den
+Uhrzeigersinn gedreht, Oberkante zeigt nach links) oder „Quer rechts“. Das Sucherbild muss
+dafür nicht gedreht werden – Kamera und Display drehen sich ja gemeinsam. Gedreht werden die
+Bedienelemente, Hinweise und das Antippen/Wischen. Gedruckt wird wie immer über die
+Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto. Die Fotos auf der
+SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen. Die Menüs
+bleiben hochkant (wie bei den meisten Kameras). Automatisch drehen geht nicht: Die Platine
+hat keinen Lagesensor. Mit einem kleinen Beschleunigungssensor am I2C-Anschluss (P1–P4)
+ließe sich das nachrüsten.
+
+**Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
+loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf; ein Druck
+auf die AI-Taste startet sie wieder. Das Druckbild einer langen Betätigung wird nicht
+gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
+
+**Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menü →
+KAMERA → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
 
 **Menü:** große Zeilen, mit dem Finger scrollen. Werte (Helligkeit, Raster, …) öffnen
 eine eigene Seite mit großen **−** / **+**-Tasten; Schalter (An/Aus) wechseln direkt.
@@ -296,7 +326,7 @@ gegen die Referenzwerte geprüft.
 | AI-Taste | GPIO0 (low-aktiv) |
 | microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (mit dem Display geteilt) |
 | Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
-| Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (ungenutzt) |
+| Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (Auslöseton) |
 
 Alle Werte stehen in `ThermoCam/src/config.h`.
 
@@ -328,6 +358,13 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   standardmäßig an (Kameratakt 20 statt 10 MHz, ~11 statt ~6 Bilder/s). Zeigt das Bild
   Streifen oder Aussetzer, ausschalten. Bei wenig Licht wird jede Kamera langsamer (längere
   Belichtung). Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt.
+- **Kamera geht nach dem Ausschalten sofort wieder an:** Die AI-Taste weckt bei „gedrückt“
+  (LOW). Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
+- **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
+  AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
+  Flash-Modus. Kurz Reset drücken. Beim Aufwachen aus dem Tiefschlaf passiert das nicht.
+- **Kein Auslöseton:** Menü → KAMERA → **Auslöseton** an? Im seriellen Monitor darf kein
+  `[sound] I2S-Start fehlgeschlagen` stehen.
 
 ## Projektstruktur
 
@@ -342,6 +379,7 @@ ThermoCam/
     protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
     printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
     settings.*      Einstellungen im Flash (NVS)
+    sound.*         Auslöseton über I2S-Lautsprecher (Core 0)
     storage.*       Fotos auf die microSD-Karte schreiben (Core 0, im Hintergrund)
     ui.*            Vorschau, Menü, Druckerwahl, QR-Code-Bildschirm
     web.*           WLAN-Access-Point, Web-API (Core 0, nur bei Bedarf)

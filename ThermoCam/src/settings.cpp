@@ -25,6 +25,7 @@ void load() {
       tmp.version = 6;
     }
     if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
+    if (tmp.version == 7) tmp.version = 8;  // v7 -> v8: Belichtung, Ausrichtung, Auslöseton
     if (tmp.version == Settings().version) g_settings = tmp;
   }
   p.end();
@@ -74,6 +75,24 @@ const char* sdSaveName(SdSave v) {
     case SdSave::Both: return "Foto+Druck";
     default: return "?";
   }
+}
+
+const char* orientName(Orient o) {
+  switch (o) {
+    case Orient::Hoch: return "Hoch";
+    case Orient::QuerLinks: return "Quer links";
+    case Orient::QuerRechts: return "Quer rechts";
+    default: return "?";
+  }
+}
+
+String exposureText(int h) {
+  if (!h) return "0";
+  String s = h > 0 ? "+" : "-";
+  const int a = abs(h);
+  s += String(a / 2);
+  if (a % 2) s += ".5";
+  return s;
 }
 
 const char* speedName(Speed s) {
@@ -136,6 +155,7 @@ img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi) {
   const Look& l = look(s);
   img::ProcParams p;
   p.tone.brightness = l.brightness;
+  p.tone.exposure = s.exposure;
   p.tone.contrast = l.contrast;
   p.tone.gamma10 = l.gamma10;
   p.tone.autoLevel = l.autoLevel;

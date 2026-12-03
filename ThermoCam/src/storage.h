@@ -23,8 +23,10 @@ bool accepting();
 // Übergibt ein Foto zum Speichern. rgb565 (Big-Endian) und gray gehören danach dem
 // Speichermodul (beide PSRAM, gray darf nullptr sein = kein Druckbild).
 // false = Warteschlange voll / keine Karte (Puffer bleiben beim Aufrufer).
+// turns: Vierteldrehungen gegen den Uhrzeigersinn (Querformat), damit die Bilder am
+// Rechner aufrecht stehen. Der Druck selbst bleibt, wie er ist.
 bool queuePhoto(uint8_t* rgb565, int w, int h, uint8_t* gray, int gw, int gh,
-                const img::ProcParams& print);
+                const img::ProcParams& print, uint8_t turns = 0);
 
 // Letzte Meldung (z. B. Fehler) für einen Hinweis auf dem Display
 const char* message(uint32_t& at);
