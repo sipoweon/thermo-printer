@@ -43,6 +43,32 @@ void findLevels(const uint8_t* g, size_t n, uint8_t& lo, uint8_t& hi, float clip
 void sampleRgb565BE(const uint8_t* fb, int fw, int fh, const Rect& crop, uint8_t* dst, int dw,
                     int dh, bool mirror, bool flip);
 
+// Robuste Schwarz-/Weißpunkte aus einem fertigen Histogramm (n = Anzahl Pixel)
+void levelsFromHist(const uint32_t hist[256], size_t n, uint8_t& lo, uint8_t& hi,
+                    float clip = 0.01f);
+
+// ---- Schnelle Sucher-Pipeline -------------------------------------------------------
+// Arbeitet Zeile für Zeile: Abtasten -> Tonwert (LUT) -> Schärfen -> Rastern -> emit().
+// Alles in kleinen Zeilenpuffern (scratch), das ganze Bild liegt nie zwischengespeichert vor.
+// Mehrere Aufrufe mit verschiedenen Zeilenbereichen dürfen parallel laufen (je eigener
+// scratch); `warmup` Zeilen vor y0 werden mitgerastert, aber nicht ausgegeben, damit an der
+// Nahtstelle kein Sprung in der Fehlerverteilung entsteht.
+struct PreviewParams {
+  const uint8_t* fb;  // RGB565 Big-Endian
+  int fw, fh;
+  Rect crop;
+  int dw, dh;
+  bool mirror, flip;
+  const uint8_t* lut;  // 256 Einträge (Tonwert)
+  uint8_t sharpen;     // 0..3
+  Dither dither;
+};
+typedef void (*RowFn)(void* ctx, int y, const uint8_t* bits);  // bits: dw Bytes 0/1
+size_t previewScratchSize(int dw);
+// hist (darf nullptr sein) zählt die Graustufen *vor* der LUT der Zeilen [y0, y1)
+void previewRows(const PreviewParams& p, int y0, int y1, int warmup, uint8_t* scratch,
+                 uint32_t* hist, RowFn emit, void* ctx);
+
 // Bild 90° im Uhrzeigersinn drehen: src w x h -> dst h x w
 void rotate90cw(const uint8_t* src, int w, int h, uint8_t* dst);
 

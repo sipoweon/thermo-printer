@@ -42,13 +42,11 @@ void applyLut(uint8_t* g, size_t n, const uint8_t lut[256]) {
   for (size_t i = 0; i < n; ++i) g[i] = lut[g[i]];
 }
 
-void findLevels(const uint8_t* g, size_t n, uint8_t& lo, uint8_t& hi, float clip) {
+void levelsFromHist(const uint32_t hist[256], size_t n, uint8_t& lo, uint8_t& hi, float clip) {
   if (!n) {
     lo = 0; hi = 255;
     return;
   }
-  uint32_t hist[256] = {0};
-  for (size_t i = 0; i < n; ++i) hist[g[i]]++;
   const uint32_t limit = (uint32_t)(clip * (float)n);
   uint32_t acc = 0;
   int l = 0, h = 255;
@@ -68,6 +66,12 @@ void findLevels(const uint8_t* g, size_t n, uint8_t& lo, uint8_t& hi, float clip
   }
   lo = (uint8_t)l;
   hi = (uint8_t)h;
+}
+
+void findLevels(const uint8_t* g, size_t n, uint8_t& lo, uint8_t& hi, float clip) {
+  uint32_t hist[256] = {0};
+  for (size_t i = 0; i < n; ++i) hist[g[i]]++;
+  levelsFromHist(hist, n, lo, hi, clip);
 }
 
 // ------------------------------------------------------------ Abtastung ----
@@ -228,6 +232,176 @@ bool dither(uint8_t* g, int w, int h, Dither mode, uint8_t* out) {
       free(buf);
       return true;
     }
+  }
+}
+
+// -------------------------------------------------------- Sucher-Pipeline ----
+namespace {
+struct Scratch {
+  int32_t* xo0;  // Byte-Offsets der beiden Abtastspalten je Zielpixel
+  int32_t* xo1;
+  uint8_t* rows[3];  // Tonwert-Zeilen: vorige, aktuelle, nächste
+  uint8_t* sharp;    // geschärfte Zeile
+  uint8_t* bits;     // gerasterte Zeile
+  int16_t* err;      // 3 Fehlerzeilen à (dw + 4)
+};
+
+Scratch layout(uint8_t* m, int dw) {
+  Scratch sc;
+  // int32-Tabellen zuerst (Ausrichtung)
+  sc.xo0 = (int32_t*)m;
+  sc.xo1 = sc.xo0 + dw;
+  int16_t* e = (int16_t*)(sc.xo1 + dw);
+  sc.err = e;
+  uint8_t* b = (uint8_t*)(e + 3 * (dw + 4));
+  for (int i = 0; i < 3; ++i) sc.rows[i] = b + (size_t)i * dw;
+  sc.sharp = b + (size_t)3 * dw;
+  sc.bits = b + (size_t)4 * dw;
+  return sc;
+}
+
+// Eine Zielzeile abtasten (2x2 wie sampleRgb565BE), optional ins Histogramm, dann LUT
+void sampleRow(const PreviewParams& p, const Scratch& sc, int dy, uint8_t* out, uint32_t* hist) {
+  const int32_t sy = (int32_t)(((int64_t)p.crop.h << 16) / p.dh);
+  const int ty = p.flip ? (p.dh - 1 - dy) : dy;
+  const int32_t fy = ((int32_t)p.crop.y << 16) + ty * sy;
+  int y0 = (fy + sy / 4) >> 16, y1 = (fy + (sy * 3) / 4) >> 16;
+  y0 = y0 < 0 ? 0 : (y0 >= p.fh ? p.fh - 1 : y0);
+  y1 = y1 < 0 ? 0 : (y1 >= p.fh ? p.fh - 1 : y1);
+  const uint8_t* r0 = p.fb + (size_t)y0 * p.fw * 2;
+  const uint8_t* r1 = p.fb + (size_t)y1 * p.fw * 2;
+  const uint8_t* lut = p.lut;
+  for (int dx = 0; dx < p.dw; ++dx) {
+    const uint8_t* a = r0 + sc.xo0[dx];
+    const uint8_t* b = r0 + sc.xo1[dx];
+    const uint8_t* c = r1 + sc.xo0[dx];
+    const uint8_t* d = r1 + sc.xo1[dx];
+    const int s = ((g_lumHi[a[0]] + g_lumLo[a[1]]) >> 8) + ((g_lumHi[b[0]] + g_lumLo[b[1]]) >> 8) +
+                  ((g_lumHi[c[0]] + g_lumLo[c[1]]) >> 8) + ((g_lumHi[d[0]] + g_lumLo[d[1]]) >> 8);
+    const uint8_t g = clamp8((s + 2) >> 2);
+    if (hist) hist[g]++;
+    out[dx] = lut[g];
+  }
+}
+
+void sharpenRow(const uint8_t* prev, const uint8_t* cur, const uint8_t* next, int w, int amount,
+                uint8_t* out) {
+  static const int kK[4] = {0, 64, 128, 200};
+  const int k = kK[amount > 3 ? 3 : amount];
+  for (int x = 0; x < w; ++x) {
+    const int c = cur[x];
+    const int l = cur[x > 0 ? x - 1 : x];
+    const int r = cur[x + 1 < w ? x + 1 : x];
+    const int lap = 4 * c - l - r - prev[x] - next[x];
+    out[x] = clamp8(c + ((k * lap) >> 8));
+  }
+}
+
+// Eine Zeile rastern; Fehlerpuffer e[0..2] rotieren (Atkinson 3 Zeilen, FS 2 Zeilen)
+void ditherRow(const uint8_t* g, int w, int y, Dither mode, int16_t* e[3], uint8_t* out) {
+  switch (mode) {
+    case Dither::Threshold:
+      for (int x = 0; x < w; ++x) out[x] = g[x] < 128 ? 1 : 0;
+      return;
+    case Dither::Bayer: {
+      const uint8_t* m = kBayer8[y & 7];
+      for (int x = 0; x < w; ++x) out[x] = g[x] < (m[x & 7] * 4 + 2) ? 1 : 0;
+      return;
+    }
+    case Dither::FloydSteinberg: {
+      int16_t* e0 = e[0];
+      int16_t* e1 = e[1];
+      const bool ltr = (y & 1) == 0;
+      for (int i = 0; i < w; ++i) {
+        const int x = ltr ? i : (w - 1 - i);
+        const int v = g[x] + e0[x + 1];
+        const bool black = v < 128;
+        out[x] = black ? 1 : 0;
+        const int err = v - (black ? 0 : 255);
+        const int d = ltr ? 1 : -1;
+        e0[x + 1 + d] += (int16_t)((err * 7) / 16);
+        e1[x + 1 - d] += (int16_t)((err * 3) / 16);
+        e1[x + 1] += (int16_t)((err * 5) / 16);
+        e1[x + 1 + d] += (int16_t)(err / 16);
+      }
+      e[0] = e1;
+      e[1] = e0;
+      memset(e[1], 0, sizeof(int16_t) * (w + 4));
+      return;
+    }
+    case Dither::Atkinson:
+    default: {
+      int16_t* e0 = e[0];
+      int16_t* e1 = e[1];
+      int16_t* e2 = e[2];
+      for (int x = 0; x < w; ++x) {
+        const int v = g[x] + e0[x + 2];
+        const bool black = v < 128;
+        out[x] = black ? 1 : 0;
+        const int16_t err = (int16_t)((v - (black ? 0 : 255)) / 8);
+        e0[x + 3] += err;
+        e0[x + 4] += err;
+        e1[x + 1] += err;
+        e1[x + 2] += err;
+        e1[x + 3] += err;
+        e2[x + 2] += err;
+      }
+      e[0] = e1;
+      e[1] = e2;
+      e[2] = e0;
+      memset(e[2], 0, sizeof(int16_t) * (w + 4));
+      return;
+    }
+  }
+}
+}  // namespace
+
+size_t previewScratchSize(int dw) {
+  return (size_t)dw * 2 * sizeof(int32_t) + (size_t)3 * (dw + 4) * sizeof(int16_t) +
+         (size_t)5 * dw + 16;
+}
+
+void previewRows(const PreviewParams& p, int y0, int y1, int warmup, uint8_t* scratch,
+                 uint32_t* hist, RowFn emit, void* ctx) {
+  if (!g_lumInit) initLum();
+  if (y0 < 0) y0 = 0;
+  if (y1 > p.dh) y1 = p.dh;
+  if (y0 >= y1 || p.dw <= 0) return;
+  Scratch sc = layout(scratch, p.dw);
+  // Spalten-Tabelle (mit Spiegelung) einmal pro Aufruf
+  const int32_t sx = (int32_t)(((int64_t)p.crop.w << 16) / p.dw);
+  for (int dx = 0; dx < p.dw; ++dx) {
+    const int tx = p.mirror ? (p.dw - 1 - dx) : dx;
+    const int32_t fx = ((int32_t)p.crop.x << 16) + tx * sx;
+    int x0 = (fx + sx / 4) >> 16, x1 = (fx + (sx * 3) / 4) >> 16;
+    x0 = x0 < 0 ? 0 : (x0 >= p.fw ? p.fw - 1 : x0);
+    x1 = x1 < 0 ? 0 : (x1 >= p.fw ? p.fw - 1 : x1);
+    sc.xo0[dx] = x0 * 2;
+    sc.xo1[dx] = x1 * 2;
+  }
+  memset(sc.err, 0, sizeof(int16_t) * 3 * (p.dw + 4));
+  int16_t* e[3] = {sc.err, sc.err + (p.dw + 4), sc.err + 2 * (p.dw + 4)};
+
+  const int start = y0 - warmup < 0 ? 0 : y0 - warmup;
+  uint8_t* prev = sc.rows[0];
+  uint8_t* cur = sc.rows[1];
+  uint8_t* next = sc.rows[2];
+  sampleRow(p, sc, start > 0 ? start - 1 : 0, prev, nullptr);
+  sampleRow(p, sc, start, cur, start >= y0 ? hist : nullptr);
+  for (int y = start; y < y1; ++y) {
+    if (y + 1 < p.dh) sampleRow(p, sc, y + 1, next, (y + 1 >= y0 && y + 1 < y1) ? hist : nullptr);
+    else memcpy(next, cur, p.dw);
+    const uint8_t* g = cur;
+    if (p.sharpen) {
+      sharpenRow(prev, cur, next, p.dw, p.sharpen, sc.sharp);
+      g = sc.sharp;
+    }
+    ditherRow(g, p.dw, y, p.dither, e, sc.bits);
+    if (y >= y0) emit(ctx, y, sc.bits);
+    uint8_t* t = prev;
+    prev = cur;
+    cur = next;
+    next = t;
   }
 }
 

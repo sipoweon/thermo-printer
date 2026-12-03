@@ -10,7 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "../../ThermoCam/src/imaging.h"
 #include "../../ThermoCam/src/protocol.h"
@@ -201,6 +204,86 @@ int main() {
     uint8_t rot[6];
     img::rotate90cw(src, 3, 2, rot);  // -> 2x3: [4 1 / 5 2 / 6 3]
     expectEq("rotate", hex(rot, 6), "040105020603");
+  }
+
+  {  // Sucher-Pipeline (zeilenweise) == bisheriger Weg (ganzes Bild)
+    const int FW = 160, FH = 120, DW = 72, DH = 85;
+    static uint8_t fb[FW * FH * 2];
+    uint32_t seed = 12345;
+    for (int y = 0; y < FH; ++y)
+      for (int x = 0; x < FW; ++x) {
+        seed = seed * 1103515245u + 12345u;
+        const int v = (x * 255 / FW + y * 2 + (int)(seed >> 27)) & 255;  // Verlauf + Rauschen
+        const uint16_t c = (uint16_t)(((v >> 3) << 11) | ((((v + x) & 255) >> 2) << 5) | (v >> 3));
+        fb[(y * FW + x) * 2] = c >> 8;
+        fb[(y * FW + x) * 2 + 1] = c & 255;
+      }
+    const img::Rect crop{20, 5, 101, 110};
+    img::ToneParams t;
+    t.contrast = 2;
+    t.lo = 20;
+    t.hi = 230;
+    uint8_t lut[256];
+    img::buildLut(t, lut);
+    struct Out {
+      uint8_t bits[DW * DH];
+      static void emit(void* ctx, int y, const uint8_t* row) {
+        memcpy(((Out*)ctx)->bits + y * DW, row, DW);
+      }
+    };
+    std::vector<uint8_t> scratch(img::previewScratchSize(DW));
+    std::vector<uint8_t> scratch2(img::previewScratchSize(DW));
+    const img::Dither modes[] = {img::Dither::Atkinson, img::Dither::FloydSteinberg,
+                                 img::Dither::Bayer, img::Dither::Threshold};
+    for (const img::Dither mode : modes)
+      for (int sharp = 0; sharp <= 3; sharp += 3)
+        for (int mf = 0; mf < 4; ++mf) {
+          const bool mirror = mf & 1, flip = mf & 2;
+          // bisheriger Weg
+          static uint8_t ref[DW * DH];
+          img::sampleRgb565BE(fb, FW, FH, crop, ref, DW, DH, mirror, flip);
+          uint32_t refHist[256] = {0};
+          for (int i = 0; i < DW * DH; ++i) refHist[ref[i]]++;
+          img::applyLut(ref, DW * DH, lut);
+          if (sharp) {
+            uint8_t tmp[3 * DW];
+            img::sharpen(ref, DW, DH, sharp, tmp);
+          }
+          img::dither(ref, DW, DH, mode, ref);
+          // neue Pipeline am Stück
+          img::PreviewParams pp{fb, FW, FH, crop, DW, DH, mirror, flip, lut, (uint8_t)sharp, mode};
+          Out o;
+          uint32_t hist[256] = {0};
+          img::previewRows(pp, 0, DH, 0, scratch.data(), hist, Out::emit, &o);
+          char name[64];
+          snprintf(name, sizeof name, "preview == ref (dither %d, sharp %d, mf %d)", (int)mode, sharp, mf);
+          expectTrue(name, memcmp(o.bits, ref, sizeof ref) == 0);
+          expectTrue("preview hist", memcmp(hist, refHist, sizeof hist) == 0);
+          // in zwei Hälften mit Vorlauf: Histogramm exakt, Bild fast gleich
+          Out h2;
+          uint32_t hA[256] = {0};
+          img::previewRows(pp, 0, DH / 2, 0, scratch.data(), hA, Out::emit, &h2);
+          img::previewRows(pp, DH / 2, DH, 8, scratch2.data(), hA, Out::emit, &h2);
+          expectTrue("split hist", memcmp(hA, refHist, sizeof hA) == 0);
+          // Fehlerverteilung ist chaotisch: Muster darf abweichen, die Helligkeit nicht.
+          // Vergleich der Schwarzanteile in 8x8-Blöcken.
+          int worst = 0, diff = 0;
+          for (int i = 0; i < DW * DH; ++i) diff += h2.bits[i] != ref[i];
+          for (int by = 0; by + 8 <= DH; by += 8)
+            for (int bx = 0; bx + 8 <= DW; bx += 8) {
+              int a = 0, b = 0;
+              for (int y = by; y < by + 8; ++y)
+                for (int x = bx; x < bx + 8; ++x) {
+                  a += h2.bits[y * DW + x];
+                  b += ref[y * DW + x];
+                }
+              worst = std::max(worst, std::abs(a - b));
+            }
+          snprintf(name, sizeof name, "split brightness (dither %d): max %d/64 per block", (int)mode, worst);
+          expectTrue(name, worst <= 12);
+          if (mode == img::Dither::Bayer || mode == img::Dither::Threshold)
+            expectTrue("split exact (ordered)", diff == 0);
+        }
   }
 
   {  // 1-Bit-BMP für die SD-Karte

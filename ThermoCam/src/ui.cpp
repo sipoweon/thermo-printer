@@ -52,8 +52,6 @@ static bool g_cameraOk = false;
 static bool g_dirty = true;
 
 // Kamera-Ansicht
-static uint8_t* g_prev = nullptr;
-static bool g_prevInternal = false;   // Graustufen/1-Bit der Vorschau
 static float g_lo = 0, g_hi = 255;  // geglättete Auto-Level-Werte
 static bool g_controls = true;      // Bedienelemente eingeblendet
 static bool g_shootRequest = false;
@@ -130,20 +128,55 @@ static View viewFor(Format f, int fw, int fh) {
   return v;
 }
 
-// Sucherbild (0/1) in den Canvas: im Druckbereich Papier/Tinte, außerhalb abgedunkelt
-static void blitView(const uint8_t* bits, const View& v) {
-  uint16_t* buf = (uint16_t*)canvas.getBuffer();
-  for (int y = 0; y < v.h; ++y) {
-    const int dy = v.y + y;
-    const bool rowIn = dy >= v.py && dy < v.py + v.ph;
-    const uint8_t* src = bits + (size_t)y * v.w;
-    uint16_t* dst = buf + (size_t)dy * cfg::LCD_W + v.x;
-    for (int x = 0; x < v.w; ++x) {
-      const int dx = v.x + x;
-      const bool in = rowIn && dx >= v.px && dx < v.px + v.pw;
-      dst[x] = src[x] ? (in ? S_INK : S_INK_DIM) : (in ? S_PAPER : S_PAPER_DIM);
-    }
+// Eine gerasterte Sucherzeile (0/1) in den Canvas: im Druckbereich Papier/Tinte,
+// außerhalb abgedunkelt. Wird aus beiden Kernen aufgerufen (verschiedene Zeilen).
+static void emitRow(void* ctx, int y, const uint8_t* bits) {
+  const View& v = *(const View*)ctx;
+  uint16_t* dst = (uint16_t*)canvas.getBuffer() + (size_t)(v.y + y) * cfg::LCD_W + v.x;
+  const int dy = v.y + y;
+  if (dy < v.py || dy >= v.py + v.ph) {
+    for (int x = 0; x < v.w; ++x) dst[x] = bits[x] ? S_INK_DIM : S_PAPER_DIM;
+    return;
   }
+  const int a = v.px - v.x, b = a + v.pw;  // Druckbereich innerhalb der Zeile
+  for (int x = 0; x < a; ++x) dst[x] = bits[x] ? S_INK_DIM : S_PAPER_DIM;
+  for (int x = a; x < b; ++x) dst[x] = bits[x] ? S_INK : S_PAPER;
+  for (int x = b; x < v.w; ++x) dst[x] = bits[x] ? S_INK_DIM : S_PAPER_DIM;
+}
+
+// Helfer auf Core 0: rechnet die untere Hälfte des Sucherbilds parallel zur oberen
+struct PreviewWork {
+  img::PreviewParams p;
+  View v;
+  int y0, y1;
+  uint32_t hist[256];
+};
+static PreviewWork g_work;
+static uint8_t* g_scratch[2] = {nullptr, nullptr};  // je Kern ein Zeilenpuffer (intern)
+static TaskHandle_t g_helper = nullptr;
+static SemaphoreHandle_t g_helperDone = nullptr;
+static constexpr int kSeamWarmup = 8;  // Vorlauf-Zeilen gegen eine sichtbare Naht
+
+static void helperTask(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    memset(g_work.hist, 0, sizeof g_work.hist);
+    img::previewRows(g_work.p, g_work.y0, g_work.y1, kSeamWarmup, g_scratch[1], g_work.hist,
+                     emitRow, &g_work.v);
+    xSemaphoreGive(g_helperDone);
+  }
+}
+
+static void initPreview() {
+  const size_t n = img::previewScratchSize(cfg::LCD_W);
+  for (auto& sc : g_scratch) {
+    sc = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!sc) sc = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+  }
+  g_helperDone = xSemaphoreCreateBinary();
+  // Priorität unter dem Drucker-Task (3): beim Drucken hat der Vorrang
+  if (g_scratch[1] && g_helperDone)
+    xTaskCreatePinnedToCore(helperTask, "preview", 4096, nullptr, 2, &g_helper, 0);
 }
 
 // ------------------------------------------------------------ Druckjobs ----
@@ -879,12 +912,12 @@ static void drawToast() {
 }
 
 // Zeitmessung der Vorschau (Mittelwerte im seriellen Monitor alle 5 s)
-static uint32_t g_tWait, g_tSample, g_tProc, g_tBlit, g_tPush, g_tN;
+static uint32_t g_tWait, g_tProc, g_tPush, g_tN;
 
 static void renderCameraFrame(camera_fb_t* fb) {
   const Settings& s = settings::get();
-  canvas.fillScreen(C_BG);
   if (!fb) {
+    canvas.fillScreen(C_BG);
     canvas.setFont(F_MED);
     canvas.setTextColor(C_ERR);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
@@ -892,23 +925,40 @@ static void renderCameraFrame(camera_fb_t* fb) {
                       cfg::LCD_H / 2);
     return;
   }
+  const uint32_t t = micros();
   const View v = viewFor(s.format, fb->width, fb->height);
-  const int w = v.w, h = v.h;
-  uint32_t t = micros();
-  img::sampleRgb565BE(fb->buf, fb->width, fb->height, v.src, g_prev, w, h, s.mirror, s.flip);
-  g_tSample += micros() - t;
-  t = micros();
+  if (v.w < cfg::LCD_W || v.h < cfg::LCD_H) canvas.fillScreen(C_BG);  // Rand sichtbar
+
+  // Tonwert mit den Auto-Levels der letzten Bilder (geglättet, kein Flackern)
+  img::ProcParams pp = settings::procParams(s, (uint8_t)g_lo, (uint8_t)g_hi);
+  uint8_t lut[256];
+  img::buildLut(pp.tone, lut);
+  const uint8_t sharp = pp.sharpen ? (uint8_t)std::max(1, pp.sharpen - 1) : 0;  // Vorschau ist kleiner
+  const img::PreviewParams p{fb->buf, (int)fb->width, (int)fb->height, v.src, v.w, v.h,
+                             s.mirror, s.flip, lut, sharp, pp.dither};
+
+  // Untere Hälfte auf Core 0, obere hier; ohne Helfer alles hier
+  uint32_t hist[256] = {0};
+  const bool split = g_helper && g_scratch[0];
+  const int mid = split ? v.h / 2 : v.h;
+  if (split) {
+    g_work.p = p;
+    g_work.v = v;
+    g_work.y0 = mid;
+    g_work.y1 = v.h;
+    xTaskNotifyGive(g_helper);
+  }
+  uint8_t* sc = g_scratch[0] ? g_scratch[0] : g_scratch[1];
+  if (sc) img::previewRows(p, 0, mid, 0, sc, hist, emitRow, (void*)&v);
+  if (split) {
+    xSemaphoreTake(g_helperDone, portMAX_DELAY);
+    for (int i = 0; i < 256; ++i) hist[i] += g_work.hist[i];
+  }
   uint8_t lo, hi;
-  img::findLevels(g_prev, (size_t)w * h, lo, hi);
-  g_lo = g_lo * 0.7f + lo * 0.3f;  // ruhiger, kein Flackern
+  img::levelsFromHist(hist, (size_t)v.w * v.h, lo, hi);
+  g_lo = g_lo * 0.7f + lo * 0.3f;
   g_hi = g_hi * 0.7f + hi * 0.3f;
-  img::ProcParams p = settings::procParams(s, (uint8_t)g_lo, (uint8_t)g_hi);
-  if (p.sharpen) p.sharpen = std::max(1, p.sharpen - 1);  // Vorschau ist kleiner
-  img::process(g_prev, w, h, p);
   g_tProc += micros() - t;
-  t = micros();
-  blitView(g_prev, v);
-  g_tBlit += micros() - t;
 }
 
 static void shoot(camera_fb_t*& fb) {
@@ -1033,12 +1083,7 @@ void begin(bool cameraOk) {
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   canvas.createSprite(cfg::LCD_W, cfg::LCD_H);
-  // Vorschaupuffer bevorzugt im schnellen internen RAM, aber genug Reserve fürs WLAN lassen
-  const size_t prevSize = (size_t)cfg::PREVIEW_W * cfg::PREVIEW_H;
-  if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) > prevSize + 80 * 1024)
-    g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  g_prevInternal = g_prev != nullptr;
-  if (!g_prev) g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_SPIRAM);
+  initPreview();
   buildMenu();
   applyLightSetting();
 }
@@ -1080,11 +1125,10 @@ void loop() {
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
       if (g_tN) {  // wo die Zeit pro Bild bleibt (ms)
         const float n = g_tN * 1000.0f;
-        Serial.printf("[ui] pro Bild: Kamera warten %.1f | abtasten %.1f | rastern %.1f | "
-                      "zeichnen %.1f | Display %.1f ms (Vorschau %s)\n",
-                      g_tWait / n, g_tSample / n, g_tProc / n, g_tBlit / n, g_tPush / n,
-                      g_prevInternal ? "intern" : "PSRAM");
-        g_tWait = g_tSample = g_tProc = g_tBlit = g_tPush = g_tN = 0;
+        Serial.printf("[ui] pro Bild: Kamera warten %.1f | Bild berechnen %.1f | Display %.1f ms "
+                      "(%s)\n",
+                      g_tWait / n, g_tProc / n, g_tPush / n, g_helper ? "2 Kerne" : "1 Kern");
+        g_tWait = g_tProc = g_tPush = g_tN = 0;
       }
     }
   } else {
