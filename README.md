@@ -141,6 +141,23 @@ pio run -t upload
 pio device monitor
 ```
 
+### Updates einspielen (empfohlen)
+
+Einmal einrichten:
+1. Projekt per **git clone** holen (nicht als ZIP), damit Updates mit `git pull` kommen.
+2. `platformio_local.example.ini` als **`platformio_local.ini`** kopieren und den Port des
+   Boards eintragen (`ls /dev/cu.*`). Diese Datei verwaltet Git nicht – sie bleibt bei
+   Updates erhalten.
+
+Danach ist jedes Update ein Befehl im Projektordner (holt die neue Version, baut, lädt hoch
+und öffnet den seriellen Monitor; beenden mit Strg+C):
+
+```bash
+./update.sh
+```
+
+Nur die eigenen lokalen Änderungen hochladen, ohne `git pull`: `./update.sh --no-pull`.
+
 ### Falls das Board beim Flashen nicht erkannt wird
 
 AI-Taste (= BOOT/GPIO0) gedrückt halten, kurz Reset drücken, loslassen, erneut hochladen.
@@ -150,8 +167,8 @@ Variante braucht den WCH-Treiber („CH34XSER_MAC" von wch-ic.com): `CH34xVCPDri
 den Ordner *Programme* legen, öffnen, *Install*, dann unter *Systemeinstellungen → Allgemein →
 Anmeldeobjekte & Erweiterungen → Treibererweiterungen* freigeben und neu starten. Danach
 erscheint das Board als `/dev/cu.wchusbserial…`. Ein `/dev/cu.usbmodem…` ist **nicht** das
-Board (z. B. ein Monitor). Den Port in `platformio.ini` als `upload_port`/`monitor_port`
-eintragen.
+Board (z. B. ein Monitor). Den Port in `platformio_local.ini` als
+`upload_port`/`monitor_port` eintragen.
 
 ### Tests am PC
 
@@ -285,6 +302,8 @@ ThermoCam/
     web.*           WLAN-Access-Point, Captive Portal, Web-API (Core 0, nur bei Bedarf)
     web_page.h      Einstellungsseite fürs Handy (HTML/JS)
 test/host/        PC-Tests und Raster-Demo
+update.sh         git pull + bauen + hochladen + Monitor
+platformio_local.example.ini   Vorlage für den eigenen USB-Port
 ```
 
 ## Phase 2: eigenes Gehäuse – Notizen
