@@ -125,6 +125,10 @@ bool begin() {
   pinMode(cfg::PIN_SHUTTER, INPUT_PULLUP);
   lgfx::i2c::init(cfg::I2C_PORT, cfg::PIN_I2C_SDA, cfg::PIN_I2C_SCL);
   delay(20);
+  // Nach dem Tiefschlaf ist die geschaltete 3V3-Schiene (Display, Kamera, SD) leer. Der
+  // Reset des AW9523 schaltet sie ein (Werkszustand P1_0 = an): Ihre leeren Kondensatoren
+  // ziehen 3V3_1 so weit herunter, dass der ESP32 neu startet (rst:0x1 POWERON). Harmlos,
+  // solange die AI-Taste dabei losgelassen ist (sonst Flash-Modus, siehe powerOff()).
   awWrite(REG_RESET, 0x00);
   delay(5);
   auto id = lgfx::i2c::readRegister8(cfg::I2C_PORT, cfg::AW9523_ADDR, REG_ID, I2C_FREQ);

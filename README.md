@@ -380,7 +380,9 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **AI-Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
   `[board] aus (Tiefschlaf, …)` und nach dem Einschalten `[board] mit der AI-Taste
   eingeschaltet`. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
-  Taste neu gestartet. Dann Reset drücken.
+  Taste neu gestartet. Dann Reset drücken. Ein zweiter Start direkt nach dem Aufwachen
+  (`rst:0x5 (DSLEEP)`, dann `rst:0x1 (POWERON)`) ist normal: Beim Einschalten der
+  Versorgung für Display, Kamera und SD bricht die Spannung kurz ein.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
   Flash-Modus. Kurz Reset drücken.
