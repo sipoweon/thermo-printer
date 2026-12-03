@@ -1,0 +1,184 @@
+// Einstellungsseite fürs Handy (eine Datei, ohne externe Abhängigkeiten).
+// Die Einstellungen selbst beschreibt der Server in /api/state, die Seite baut daraus
+// die Bedienelemente – neue Einstellungen brauchen also nur einen Eintrag in web.cpp.
+#pragma once
+
+static const char kPage[] = R"HTML(<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>ThermoCam</title>
+<style>
+:root{--bg:#121214;--card:#1e1f23;--line:#2c2d33;--text:#ececec;--dim:#8c8e96;--acc:#ffb000;
+--paper:#eeeae0;--ok:#3cc85a;--err:#f0463c;--blue:#4696ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0 auto;max-width:520px;color:var(--text);font:16px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+h1{font-size:21px;margin:0;letter-spacing:.01em}
+h1 b{color:var(--acc)}
+h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.09em;color:var(--dim);margin:24px 6px 8px}
+.card{background:var(--card);border-radius:14px;padding:2px 14px}
+.row{padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.lab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.val{color:var(--acc);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:30px;margin:0}
+.seg{display:flex;flex-wrap:wrap;background:#2a2b30;border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1 1 auto;min-width:60px;border:0;background:transparent;color:var(--text);padding:9px 6px;
+border-radius:8px;font:inherit;font-size:14px}
+.seg button.on{background:var(--acc);color:#141414;font-weight:600}
+.tog{display:flex;justify-content:space-between;align-items:center}
+.sw{width:52px;height:31px;border-radius:16px;background:#3a3b41;position:relative;border:0;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--acc)}.sw.on::after{left:24px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0}
+.btn{border:0;border-radius:12px;padding:13px 8px;background:#2f3036;color:var(--text);font:inherit;font-size:15px}
+.btn:active{filter:brightness(1.3)}
+.btn.main{grid-column:1/-1;background:var(--acc);color:#141414;font-weight:700;font-size:18px;padding:16px}
+.btn.wide{grid-column:1/-1}
+.btn.warn{color:var(--err)}
+.btn:disabled{opacity:.45}
+#st{display:flex;align-items:center;gap:10px;padding:14px 0 4px}
+#dot{width:11px;height:11px;border-radius:50%;background:var(--acc);flex:none}
+#stx{flex:1}
+#msg{color:var(--dim);font-size:14px;min-height:20px;padding:2px 0 0 21px}
+#pv{display:none;width:100%;border-radius:6px;background:var(--paper);margin-top:10px;image-rendering:pixelated}
+.hint{color:var(--dim);font-size:13px;padding:2px 0 10px}
+.pr{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin-top:8px}
+.pr small{color:var(--dim)}
+#off{position:fixed;inset:0;background:rgba(10,10,12,.92);display:none;align-items:center;justify-content:center;
+text-align:center;padding:30px;font-size:17px}
+input[type=file]{display:none}
+</style></head><body>
+<header><h1>Thermo<b>Cam</b></h1></header>
+
+<div class="card">
+  <div id="st"><div id="dot"></div><div id="stx">Verbinde …</div></div>
+  <div id="msg"></div>
+  <div class="btns">
+    <button class="btn main" data-a="shoot">Foto auslösen</button>
+    <button class="btn" data-a="again">Nochmal drucken</button>
+    <button class="btn" data-a="test">Testdruck</button>
+    <button class="btn wide" data-a="feed">Papier vorschieben</button>
+  </div>
+</div>
+
+<div id="set"></div>
+
+<h2>Bild vom Handy drucken</h2>
+<div class="card">
+  <div class="row">
+    <div class="lab"><span>Querformat-Bilder drehen</span></div>
+    <div class="seg" id="rot"><button class="on" data-v="1">Ja (größer)</button><button data-v="0">Nein</button></div>
+    <canvas id="pv"></canvas>
+  </div>
+  <div class="btns">
+    <label class="btn" for="file" style="text-align:center">Foto wählen</label>
+    <input type="file" id="file" accept="image/*">
+    <button class="btn" id="up" disabled>Drucken</button>
+  </div>
+  <div class="hint">Gerastert wird auf der Kamera – mit den Bild-Einstellungen oben.</div>
+</div>
+
+<h2>Drucker</h2>
+<div class="card">
+  <div id="plist"></div>
+  <div class="btns">
+    <button class="btn" id="scan">Drucker suchen</button>
+    <button class="btn" data-a="forget">Vergessen</button>
+  </div>
+</div>
+
+<h2>Gerät</h2>
+<div class="card"><div class="btns">
+  <button class="btn" data-a="wifioff">WLAN beenden</button>
+  <button class="btn warn" data-a="off" data-q="Kamera ausschalten?">Ausschalten</button>
+</div></div>
+
+<div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Am Handy einstellen“.</span></div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const ctl={};let built=false,fails=0;
+async function api(p,o){const r=await fetch(p,Object.assign({cache:'no-store'},o||{}));return r.json()}
+function txt(f,v){if(f.o)return f.o[v];let s=f.d?(v/f.d).toFixed(1):(f.min<0&&v>0?'+'+v:''+v);return s+(f.u||'')}
+function el(h){const d=document.createElement('div');d.innerHTML=h.trim();return d.firstChild}
+function build(fields){
+  const root=$('#set');let card=null,grp='';
+  for(const f of fields){
+    if(f.g!==grp){grp=f.g;root.append(el('<h2>'+grp+'</h2>'));card=el('<div class="card"></div>');root.append(card)}
+    const r=el('<div class="row"></div>');card.append(r);let c;
+    if(f.b){
+      r.append(el('<div class="tog"><span>'+f.l+'</span><button class="sw"></button></div>'));
+      const b=r.querySelector('.sw');b.onclick=()=>send(f,c.v?0:1);
+      c={set(v){b.classList.toggle('on',!!v)}};
+    }else if(f.o){
+      r.append(el('<div class="lab"><span>'+f.l+'</span></div>'));const s=el('<div class="seg"></div>');r.append(s);
+      const bs=f.o.map((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>send(f,i);s.append(b);return b});
+      c={set(v){bs.forEach((b,i)=>b.classList.toggle('on',i==v))}};
+    }else{
+      r.append(el('<div class="lab"><span>'+f.l+'</span><span class="val"></span></div>'));
+      const i=el('<input type="range" min="'+f.min+'" max="'+f.max+'" step="'+(f.s||1)+'">');r.append(i);
+      const vl=r.querySelector('.val');let t=0,touched=0;
+      i.oninput=()=>{touched=Date.now();vl.textContent=txt(f,+i.value);clearTimeout(t);t=setTimeout(()=>send(f,+i.value),120)};
+      c={set(v){if(Date.now()-touched>1500)i.value=v;vl.textContent=txt(f,+i.value)}};
+    }
+    c.f=f;ctl[f.k]=c;
+  }
+}
+async function send(f,v){const c=ctl[f.k];c.v=v;c.set(v);
+  try{show(await api('/api/set?k='+f.k+'&v='+v))}catch(e){}}
+const COL={Bereit:'var(--ok)',Druckt:'var(--blue)'};
+function show(s){
+  if(!built){build(s.f);built=true}
+  for(const f of s.f){const c=ctl[f.k];if(c&&c.v!==f.v){c.v=f.v;c.set(f.v)}}
+  const p=s.p;let t=p.st;if(p.name)t+=' · '+p.name+(p.fam?' ('+p.fam+')':'');
+  if(p.st==='Druckt'&&p.pr>=0)t+=' · '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' in Warteschlange';if(p.bat>=0)t+=' · Akku '+p.bat+'%';
+  $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
+}
+async function poll(){try{show(await api('/api/state'));fails=0}catch(e){if(++fails>3)$('#stx').textContent='Keine Verbindung zur Kamera'}}
+setInterval(poll,1500);poll();
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{
+  if(b.dataset.q&&!confirm(b.dataset.q))return;
+  b.disabled=true;setTimeout(()=>b.disabled=false,700);
+  try{await api('/api/do?a='+b.dataset.a)}catch(e){}
+  if(b.dataset.a==='wifioff'||b.dataset.a==='off'){$('#off').style.display='flex';return}
+  poll();
+});
+// ---- Drucker suchen
+let scanT=0;
+async function listPrinters(){
+  const r=await api('/api/printers');const L=$('#plist');L.innerHTML='';
+  r.list.forEach((p,i)=>{const b=el('<button class="btn pr"><span>'+(p.likely?'✓ ':'')+p.name+'</span><small>'+p.rssi+' dBm</small></button>');
+    b.onclick=async()=>{await api('/api/choose?i='+i);L.innerHTML='<div class="hint" style="padding-top:12px">Verbinde mit '+p.name+' …</div>'};L.append(b)});
+  if(r.running){$('#scan').disabled=true;$('#scan').textContent='Suche läuft …';scanT=setTimeout(listPrinters,700)}
+  else{$('#scan').disabled=false;$('#scan').textContent='Drucker suchen';if(!r.list.length)L.innerHTML='<div class="hint" style="padding-top:12px">Nichts gefunden.</div>'}
+}
+$('#scan').onclick=async()=>{clearTimeout(scanT);await api('/api/do?a=scan');setTimeout(listPrinters,300)};
+// ---- Bild vom Handy
+const W=384,MAXH=1600;let img=null,rot=1,gray=null,gh=0;
+$('#rot').querySelectorAll('button').forEach(b=>b.onclick=()=>{rot=+b.dataset.v;
+  $('#rot').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()});
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
+  im.onload=()=>{img=im;render()};im.src=URL.createObjectURL(f)};
+function render(){
+  if(!img)return;const turn=rot&&img.width>img.height;
+  const sw=turn?img.height:img.width,sh=turn?img.width:img.height;
+  gh=Math.min(MAXH,Math.max(8,Math.round(W*sh/sw)));
+  const cv=$('#pv');cv.width=W;cv.height=gh;const g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,gh);g.save();
+  const s=W/sw;g.translate(W/2,gh/2);if(turn)g.rotate(Math.PI/2);
+  g.drawImage(img,-img.width*s/2,-img.height*s/2,img.width*s,img.height*s);g.restore();
+  const d=g.getImageData(0,0,W,gh),p=d.data;gray=new Uint8Array(4+W*gh);
+  gray[0]=W&255;gray[1]=W>>8;gray[2]=gh&255;gray[3]=gh>>8;
+  for(let i=0,j=4;i<p.length;i+=4,j++){const v=(p[i]*77+p[i+1]*150+p[i+2]*29)>>8;gray[j]=v;p[i]=p[i+1]=p[i+2]=v}
+  g.putImageData(d,0,0);cv.style.display='block';$('#up').disabled=false;
+}
+$('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.textContent='Sende …';
+  try{const fd=new FormData();fd.append('img',new Blob([gray]),'bild.raw');
+    const r=await api('/api/print',{method:'POST',body:fd});b.textContent=r.ok?'Gesendet ✓':(r.err||'Fehler')}
+  catch(e){b.textContent='Fehler'}
+  setTimeout(()=>{b.textContent='Drucken';b.disabled=false},1800);poll()};
+</script></body></html>)HTML";

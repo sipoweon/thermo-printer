@@ -1,0 +1,463 @@
+#include "web.h"
+
+#include <Arduino.h>
+#include <DNSServer.h>
+#include <Preferences.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <esp_random.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+
+#include <algorithm>
+#include <atomic>
+
+#include "config.h"
+#include "printer.h"
+#include "protocol.h"
+#include "settings.h"
+#include "web_page.h"
+
+namespace web {
+
+static const IPAddress kIp(192, 168, 4, 1);
+static constexpr int kMaxUploadH = 1600;
+static constexpr uint32_t kIdleOffMs = 10 * 60 * 1000;  // ohne Handy: nach 10 min aus
+
+static WebServer* g_srv = nullptr;  // nur im Web-Task benutzt
+static DNSServer* g_dns = nullptr;
+static std::atomic<bool> g_want{false};
+static std::atomic<bool> g_active{false};
+static std::atomic<bool> g_failed{false};
+static std::atomic<uint32_t> g_pageViews{0};
+static char g_ssid[24] = "";
+static char g_pass[16] = "";
+static QueueHandle_t g_cmds = nullptr;
+
+// Upload (nur Web-Task) und fertiges Bild (an die Bedienung übergeben)
+static uint8_t* g_upBuf = nullptr;
+static size_t g_upLen = 0, g_upCap = 0;
+static bool g_upOverflow = false;
+static portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t* g_ready = nullptr;
+static int g_readyW = 0, g_readyH = 0;
+
+// ----------------------------------------------------------- Einstellungen ----
+// Beschreibung aller Einstellungen für die Webseite. Neue Einstellung = neue Zeile.
+struct Field {
+  const char* key;
+  const char* label;
+  const char* group;
+  int16_t min, max, step;
+  uint8_t div;          // Anzeige geteilt durch (Gamma: 10)
+  const char* unit;
+  bool isBool;
+  const char* (*optName)(int);  // Auswahlliste, sonst nullptr
+  int (*get)(const Settings&);
+  void (*set)(Settings&, int);
+};
+
+static const char* fmtName(int i) { return settings::formatName((Format)i); }
+static const char* dithName(int i) { return img::ditherName((img::Dither)i); }
+static const char* lightName(int i) { return settings::lightName((Light)i); }
+static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
+static const char* speedName(int i) { return settings::speedName((Speed)i); }
+
+static const Field kFields[] = {
+    {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName,
+     [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
+    {"dither", "Raster", "Bild", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName,
+     [](const Settings& s) { return (int)s.dither; }, [](Settings& s, int v) { s.dither = (img::Dither)v; }},
+    {"brightness", "Helligkeit", "Bild", -5, 5, 1, 0, "", false, nullptr,
+     [](const Settings& s) { return (int)s.brightness; }, [](Settings& s, int v) { s.brightness = (int8_t)v; }},
+    {"contrast", "Kontrast", "Bild", -5, 5, 1, 0, "", false, nullptr,
+     [](const Settings& s) { return (int)s.contrast; }, [](Settings& s, int v) { s.contrast = (int8_t)v; }},
+    {"gamma", "Gamma", "Bild", 5, 25, 1, 10, "", false, nullptr,
+     [](const Settings& s) { return (int)s.gamma10; }, [](Settings& s, int v) { s.gamma10 = (uint8_t)v; }},
+    {"sharpen", "Schärfe", "Bild", 0, 3, 1, 0, "", false, nullptr,
+     [](const Settings& s) { return (int)s.sharpen; }, [](Settings& s, int v) { s.sharpen = (uint8_t)v; }},
+    {"autolevel", "Auto-Kontrast", "Bild", 0, 1, 1, 0, "", true, nullptr,
+     [](const Settings& s) { return (int)s.autoLevel; }, [](Settings& s, int v) { s.autoLevel = v != 0; }},
+    {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr,
+     [](const Settings& s) { return (int)s.mirror; }, [](Settings& s, int v) { s.mirror = v != 0; }},
+    {"flip", "Kopfüber", "Bild", 0, 1, 1, 0, "", true, nullptr,
+     [](const Settings& s) { return (int)s.flip; }, [](Settings& s, int v) { s.flip = v != 0; }},
+
+    {"density", "Druckdichte", "Druck", 1, 5, 1, 0, "", false, nullptr,
+     [](const Settings& s) { return (int)s.density; }, [](Settings& s, int v) { s.density = (uint8_t)v; }},
+    {"speed", "Drucktempo", "Druck", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName,
+     [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
+    {"feed", "Vorschub", "Druck", 0, 240, 20, 0, " px", false, nullptr,
+     [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
+
+    {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName,
+     [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
+    {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr,
+     [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
+    {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
+     [](const Settings& s) { return (int)s.protocol; }, [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
+};
+
+// ------------------------------------------------------------------ JSON ----
+static void jsonStr(String& o, const char* s) {
+  o += '"';
+  for (; *s; ++s) {
+    const unsigned char c = (unsigned char)*s;
+    if (c == '"' || c == '\\') {
+      o += '\\';
+      o += (char)c;
+    } else if (c >= 0x20) {
+      o += (char)c;
+    }
+  }
+  o += '"';
+}
+
+static const char* stateName(printer::State s) {
+  switch (s) {
+    case printer::State::Ready: return "Bereit";
+    case printer::State::Printing: return "Druckt";
+    case printer::State::Connecting: return "Verbinde";
+    case printer::State::Searching: return "Suche Drucker";
+    default: return "Aus";
+  }
+}
+
+static String stateJson() {
+  const printer::Status st = printer::status();
+  const Settings& s = settings::get();
+  String o;
+  o.reserve(3072);
+  o += "{\"p\":{\"st\":";
+  jsonStr(o, stateName(st.state));
+  o += ",\"name\":";
+  jsonStr(o, st.state == printer::State::Ready || st.state == printer::State::Printing ? st.name : "");
+  o += ",\"fam\":";
+  jsonStr(o, st.family == tp::Family::Unknown ? "" : tp::familyName(st.family));
+  o += ",\"q\":" + String(st.queued) + ",\"pr\":" + String(st.progress) + ",\"bat\":" + String(st.battery);
+  o += ",\"msg\":";
+  jsonStr(o, st.messageAt && millis() - st.messageAt < 5000 ? st.message : "");
+  o += "},\"f\":[";
+  bool first = true;
+  for (const Field& f : kFields) {
+    if (!first) o += ',';
+    first = false;
+    o += "{\"k\":\"";
+    o += f.key;
+    o += "\",\"l\":";
+    jsonStr(o, f.label);
+    o += ",\"g\":";
+    jsonStr(o, f.group);
+    o += ",\"min\":" + String(f.min) + ",\"max\":" + String(f.max) + ",\"s\":" + String(f.step);
+    if (f.div) o += ",\"d\":" + String(f.div);
+    if (f.unit[0]) {
+      o += ",\"u\":";
+      jsonStr(o, f.unit);
+    }
+    if (f.isBool) o += ",\"b\":1";
+    if (f.optName) {
+      o += ",\"o\":[";
+      for (int i = f.min; i <= f.max; ++i) {
+        if (i > f.min) o += ',';
+        jsonStr(o, f.optName(i));
+      }
+      o += ']';
+    }
+    o += ",\"v\":" + String(f.get(s)) + "}";
+  }
+  o += "]}";
+  return o;
+}
+
+static void sendJson(const String& body, int code = 200) {
+  g_srv->sendHeader("Cache-Control", "no-store");
+  g_srv->send(code, "application/json", body);
+}
+
+// -------------------------------------------------------------- Handler ----
+static void hRoot() {
+  g_pageViews.fetch_add(1);
+  g_srv->sendHeader("Cache-Control", "no-store");
+  g_srv->send_P(200, "text/html; charset=utf-8", kPage, sizeof(kPage) - 1);
+}
+
+static void hState() { sendJson(stateJson()); }
+
+static void hSet() {
+  const String k = g_srv->arg("k");
+  const int v = g_srv->arg("v").toInt();
+  for (const Field& f : kFields) {
+    if (k != f.key) continue;
+    Settings& s = settings::get();
+    f.set(s, std::max<int>(f.min, std::min<int>(f.max, v)));
+    settings::markDirty();
+    break;
+  }
+  sendJson(stateJson());
+}
+
+static void pushCmd(Cmd c) {
+  if (g_cmds) xQueueSend(g_cmds, &c, 0);
+}
+
+static void hDo() {
+  const String a = g_srv->arg("a");
+  if (a == "shoot") pushCmd(Cmd::Shoot);
+  else if (a == "test") pushCmd(Cmd::TestPrint);
+  else if (a == "feed") pushCmd(Cmd::Feed);
+  else if (a == "again") printer::reprintLast();
+  else if (a == "scan") printer::startScan();
+  else if (a == "forget") printer::forget();
+  else if (a == "wifioff") g_want = false;  // Task schaltet nach der Antwort ab
+  else if (a == "off") pushCmd(Cmd::PowerOff);
+  else {
+    sendJson("{\"ok\":0}", 400);
+    return;
+  }
+  sendJson("{\"ok\":1}");
+}
+
+static void hPrinters() {
+  printer::Found list[16];
+  const int n = printer::scanResults(list, 16);
+  String o = "{\"running\":";
+  o += printer::scanRunning() ? "true" : "false";
+  o += ",\"list\":[";
+  for (int i = 0; i < n; ++i) {
+    if (i) o += ',';
+    o += "{\"name\":";
+    jsonStr(o, list[i].name[0] ? list[i].name : list[i].addr);
+    o += ",\"rssi\":" + String(list[i].rssi) + ",\"likely\":" + String(list[i].likely ? 1 : 0) + "}";
+  }
+  o += "]}";
+  sendJson(o);
+}
+
+static void hChoose() {
+  printer::Found list[16];
+  const int n = printer::scanResults(list, 16);
+  const int i = g_srv->arg("i").toInt();
+  if (i < 0 || i >= n) {
+    sendJson("{\"ok\":0}", 400);
+    return;
+  }
+  printer::choose(list[i]);
+  sendJson("{\"ok\":1}");
+}
+
+static void freeUpload() {
+  free(g_upBuf);
+  g_upBuf = nullptr;
+  g_upLen = g_upCap = 0;
+}
+
+// Format: 2 Byte Breite (LE), 2 Byte Höhe (LE), dann Breite*Höhe Graustufen-Bytes
+static void hUploadChunk() {
+  HTTPUpload& up = g_srv->upload();
+  switch (up.status) {
+    case UPLOAD_FILE_START:
+      freeUpload();
+      g_upOverflow = false;
+      g_upCap = 4 + (size_t)cfg::PRINT_WIDTH * kMaxUploadH;
+      g_upBuf = (uint8_t*)heap_caps_malloc(g_upCap, MALLOC_CAP_SPIRAM);
+      if (!g_upBuf) g_upCap = 0;
+      break;
+    case UPLOAD_FILE_WRITE:
+      if (g_upBuf && g_upLen + up.currentSize <= g_upCap) {
+        memcpy(g_upBuf + g_upLen, up.buf, up.currentSize);
+        g_upLen += up.currentSize;
+      } else {
+        g_upOverflow = true;
+      }
+      break;
+    case UPLOAD_FILE_ABORTED:
+      freeUpload();
+      break;
+    default:
+      break;
+  }
+}
+
+static void hUploadDone() {
+  const char* err = nullptr;
+  int w = 0, h = 0;
+  if (!g_upBuf || g_upOverflow || g_upLen < 4) {
+    err = "Bild zu groß";
+  } else {
+    w = g_upBuf[0] | (g_upBuf[1] << 8);
+    h = g_upBuf[2] | (g_upBuf[3] << 8);
+    if (w != cfg::PRINT_WIDTH || h < 8 || h > kMaxUploadH || g_upLen != 4 + (size_t)w * h)
+      err = "Ungültiges Bild";
+  }
+  if (!err) {
+    memmove(g_upBuf, g_upBuf + 4, (size_t)w * h);
+    bool taken = false;
+    portENTER_CRITICAL(&g_mux);
+    if (!g_ready) {
+      g_ready = g_upBuf;
+      g_readyW = w;
+      g_readyH = h;
+      taken = true;
+    }
+    portEXIT_CRITICAL(&g_mux);
+    if (taken) {
+      g_upBuf = nullptr;
+      g_upLen = g_upCap = 0;
+    } else {
+      err = "Kamera beschäftigt";
+    }
+  }
+  freeUpload();
+  if (err) {
+    String o = "{\"ok\":0,\"err\":";
+    jsonStr(o, err);
+    o += "}";
+    sendJson(o);
+  } else {
+    sendJson("{\"ok\":1}");
+  }
+}
+
+// Captive Portal: jede fremde Adresse (Verbindungstests von iOS/Android/Windows)
+// auf die Einstellungsseite umleiten – dann öffnet das Handy sie von selbst.
+static void hNotFound() {
+  g_srv->sendHeader("Location", String("http://") + kIp.toString() + "/", true);
+  g_srv->send(302, "text/plain", "");
+}
+
+// ------------------------------------------------------------ WLAN an/aus ----
+static void loadCredentials() {
+  const uint64_t mac = ESP.getEfuseMac();
+  snprintf(g_ssid, sizeof g_ssid, "ThermoCam-%02X%02X", (unsigned)((mac >> 32) & 0xFF),
+           (unsigned)((mac >> 40) & 0xFF));
+  // Passwort einmal zufällig erzeugen und behalten, damit das Handy sich wieder verbindet
+  Preferences p;
+  if (p.begin("thermocam", false)) {
+    String pw = p.getString("wpw", "");
+    if (pw.length() != 10) {
+      static const char kAlpha[] = "abcdefghjkmnpqrstuvwxyz23456789";
+      char buf[11];
+      for (int i = 0; i < 10; ++i) buf[i] = kAlpha[esp_random() % (sizeof(kAlpha) - 1)];
+      buf[10] = 0;
+      pw = buf;
+      p.putString("wpw", pw);
+    }
+    p.end();
+    snprintf(g_pass, sizeof g_pass, "%s", pw.c_str());
+  }
+  if (strlen(g_pass) < 8) snprintf(g_pass, sizeof g_pass, "thermocam");
+}
+
+static bool startNow() {
+  loadCredentials();
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(kIp, kIp, IPAddress(255, 255, 255, 0));
+  if (!WiFi.softAP(g_ssid, g_pass, 6, 0, 2)) {
+    WiFi.mode(WIFI_OFF);
+    Serial.println("[web] WLAN-Start fehlgeschlagen");
+    return false;
+  }
+  g_dns = new DNSServer();
+  g_dns->setErrorReplyCode(DNSReplyCode::NoError);
+  g_dns->start(53, "*", kIp);
+
+  g_srv = new WebServer(80);
+  g_srv->on("/", HTTP_GET, hRoot);
+  g_srv->on("/api/state", HTTP_GET, hState);
+  g_srv->on("/api/set", HTTP_GET, hSet);
+  g_srv->on("/api/do", HTTP_GET, hDo);
+  g_srv->on("/api/printers", HTTP_GET, hPrinters);
+  g_srv->on("/api/choose", HTTP_GET, hChoose);
+  g_srv->on("/api/print", HTTP_POST, hUploadDone, hUploadChunk);
+  g_srv->onNotFound(hNotFound);
+  g_srv->begin();
+  Serial.printf("[web] WLAN \"%s\" aktiv, http://%s/  (intern frei %u KB)\n", g_ssid,
+                kIp.toString().c_str(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  return true;
+}
+
+static void stopNow() {
+  if (g_srv) {
+    g_srv->stop();
+    delete g_srv;
+    g_srv = nullptr;
+  }
+  if (g_dns) {
+    g_dns->stop();
+    delete g_dns;
+    g_dns = nullptr;
+  }
+  freeUpload();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+  Serial.println("[web] WLAN aus");
+}
+
+static void task(void*) {
+  uint32_t lastClient = 0;
+  for (;;) {
+    if (g_want && !g_active) {
+      const bool ok = startNow();
+      g_failed = !ok;
+      g_active = ok;
+      if (!ok) g_want = false;
+      lastClient = millis();
+    } else if (!g_want && g_active) {
+      vTaskDelay(pdMS_TO_TICKS(300));  // letzte Antwort noch ausliefern
+      if (g_srv) g_srv->handleClient();
+      stopNow();
+      g_active = false;
+    }
+    if (g_active) {
+      g_dns->processNextRequest();
+      g_srv->handleClient();
+      if (WiFi.softAPgetStationNum() > 0) lastClient = millis();
+      else if (millis() - lastClient > kIdleOffMs) g_want = false;
+      vTaskDelay(pdMS_TO_TICKS(2));
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(50));
+    }
+  }
+}
+
+// ---------------------------------------------------------- Öffentlich ----
+void begin() {
+  g_cmds = xQueueCreate(8, sizeof(Cmd));
+  xTaskCreatePinnedToCore(task, "web", 8192, nullptr, 1, nullptr, 0);
+}
+
+void start() {
+  g_failed = false;
+  g_want = true;
+}
+void stop() { g_want = false; }
+bool active() { return g_active; }
+bool failed() { return g_failed; }
+int clients() { return g_active ? WiFi.softAPgetStationNum() : 0; }
+uint32_t pageViews() { return g_pageViews; }
+const char* ssid() { return g_ssid; }
+const char* password() { return g_pass; }
+const char* url() { return "http://192.168.4.1/"; }
+
+Cmd takeCommand() {
+  Cmd c = Cmd::None;
+  if (g_cmds) xQueueReceive(g_cmds, &c, 0);
+  return c;
+}
+
+bool takeUpload(uint8_t*& gray, int& w, int& h) {
+  bool got = false;
+  portENTER_CRITICAL(&g_mux);
+  if (g_ready) {
+    gray = g_ready;
+    w = g_readyW;
+    h = g_readyH;
+    g_ready = nullptr;
+    got = true;
+  }
+  portEXIT_CRITICAL(&g_mux);
+  return got;
+}
+
+}  // namespace web

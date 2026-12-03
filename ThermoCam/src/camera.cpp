@@ -84,22 +84,25 @@ img::Rect cropFor(Format f, int fw, int fh) {
 }
 
 uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
-  printSize(s.format, w, h);
-  const img::Rect crop = cropFor(s.format, fb->width, fb->height);
+  // Einstellungen einmal lesen: sie können parallel vom Handy (Web-Task) geändert werden
+  const Format fmt = s.format;
+  const bool mirror = s.mirror, flip = s.flip;
+  printSize(fmt, w, h);
+  const img::Rect crop = cropFor(fmt, fb->width, fb->height);
   uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
   if (!out) return nullptr;
-  if (s.format == Format::LandscapeBig) {
+  if (fmt == Format::LandscapeBig) {
     // Querformat in voller Papierlänge: erst 512x384 abtasten, dann drehen
     uint8_t* tmp = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
     if (!tmp) {
       free(out);
       return nullptr;
     }
-    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, tmp, h, w, s.mirror, s.flip);
+    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, tmp, h, w, mirror, flip);
     img::rotate90cw(tmp, h, w, out);
     free(tmp);
   } else {
-    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, out, w, h, s.mirror, s.flip);
+    img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, out, w, h, mirror, flip);
   }
   return out;
 }

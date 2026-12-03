@@ -1,7 +1,8 @@
 // ThermoCam – Sofortbildkamera aus Elecrow AI Camera Module + BLE-Thermodrucker
 //
 // Core 1: Kamera, Vorschau, Bedienung (Arduino-loop)
-// Core 0: BLE-Druckertask (Verbindung, Rastern in Druckauflösung, Senden)
+// Core 0: BLE-Druckertask (Verbindung, Rastern in Druckauflösung, Senden),
+//         Web-Task (WLAN-Einstellungsseite fürs Handy, nur bei Bedarf aktiv)
 #include <Arduino.h>
 
 #include "src/board.h"
@@ -9,6 +10,7 @@
 #include "src/printer.h"
 #include "src/settings.h"
 #include "src/ui.h"
+#include "src/web.h"
 
 void setup() {
   Serial.begin(115200);
@@ -29,6 +31,7 @@ void setup() {
 
   const bool camOk = cam::begin();
   printer::begin();
+  web::begin();
   ui::begin(camOk);
   Serial.printf("[ThermoCam] Kamera %s, PSRAM %u KB\n", camOk ? "ok" : "FEHLER",
                 (unsigned)(ESP.getPsramSize() / 1024));

@@ -33,6 +33,9 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
 - **Nochmal drucken**, Testdruck, Papiervorschub, Blitz/Dauerlicht über die Zusatz-LED.
+- **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
+  QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
+  der Kamera zeigt die Wirkung sofort), Fotos fernauslösen und **Bilder vom Handy drucken**.
 
 ## Bedienung
 
@@ -46,6 +49,25 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 | Statusleiste rechts antippen | Format wechseln |
 | „nochmal" (unten rechts) | letztes Foto erneut drucken |
 | ☰ (unten links) | Einstellungen |
+
+### Einstellen am Handy
+
+1. Menü → **Am Handy einstellen …** – das Display zeigt einen QR-Code.
+2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
+3. Die Einstellungsseite öffnet sich von selbst (wie ein Hotel-WLAN-Login). Falls nicht:
+   Das Display zeigt dann einen zweiten QR-Code für `http://192.168.4.1`.
+4. Sobald die Seite offen ist, springt die Kamera zurück zur Live-Vorschau – Änderungen am
+   Handy sind dort sofort zu sehen.
+
+Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
+später also wieder von selbst. Das WLAN schaltet sich ab über „WLAN beenden" (Handy),
+„WLAN aus" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
+„WLAN" in der Statusleiste. WLAN und Bluetooth teilen sich die Antenne – Drucke können
+währenddessen etwas länger dauern.
+
+**Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
+(Querformat wird auf Wunsch gedreht) und schickt es als Graustufenbild; gerastert wird auf
+der Kamera mit den aktuellen Bild-Einstellungen.
 
 In der Statusleiste: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt;
 rechts Format, Warteschlange (⧗) und Akkustand des Druckers (nur V5X-Drucker melden ihn).
@@ -217,6 +239,9 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   Menü → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
   Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
   Monitor (`Gedruckt (x s)`).
+- **Handy-Seite öffnet sich nicht von selbst:** Im Browser `http://192.168.4.1` aufrufen
+  (mit `http://`). Android fragt evtl. „WLAN ohne Internet – verbunden bleiben?" → Ja.
+  Auf dem iPhone im Anmeldefenster nicht „Abbrechen" tippen, sonst trennt iOS das WLAN.
 - **Wenig Bilder/s in der Vorschau:** `CAM_XCLK_HZ` in `config.h` auf 20 MHz setzen.
 
 ## Projektstruktur
@@ -232,7 +257,9 @@ ThermoCam/
     protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
     printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
     settings.*      Einstellungen im Flash (NVS)
-    ui.*            Vorschau, Menü, Druckerwahl
+    ui.*            Vorschau, Menü, Druckerwahl, QR-Code-Bildschirm
+    web.*           WLAN-Access-Point, Captive Portal, Web-API (Core 0, nur bei Bedarf)
+    web_page.h      Einstellungsseite fürs Handy (HTML/JS)
 test/host/        PC-Tests und Raster-Demo
 ```
 

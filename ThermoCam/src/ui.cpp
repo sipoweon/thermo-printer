@@ -13,6 +13,7 @@
 #include "imaging.h"
 #include "printer.h"
 #include "settings.h"
+#include "web.h"
 
 namespace ui {
 
@@ -29,7 +30,7 @@ static const lgfx::IFont* F_MED = &lgfx::fonts::efontJA_16;
 
 static LGFX_Sprite canvas(&lcd);
 
-enum class Screen { Camera, Menu, Printers };
+enum class Screen { Camera, Menu, Printers, Remote };
 static Screen g_screen = Screen::Camera;
 static bool g_cameraOk = false;
 static bool g_dirty = true;
@@ -55,6 +56,9 @@ static bool g_dragging = false;
 // Taster
 static bool g_btnLast = false;
 static uint32_t g_btnChange = 0;
+
+// Handy-Verbindung
+static uint32_t g_remoteViews0 = 0;  // Seitenaufrufe beim Öffnen des QR-Bildschirms
 
 // Menü
 static int g_menuScroll = 0;
@@ -218,8 +222,16 @@ static void clampAddU(uint8_t& v, int d, int lo, int hi) { v = (uint8_t)std::max
 
 static Settings& S() { return settings::get(); }
 
+static void openRemote() {
+  web::start();
+  g_remoteViews0 = web::pageViews();
+  g_screen = Screen::Remote;
+  g_dirty = true;
+}
+
 static void buildMenu() {
   g_items = {
+      {"Am Handy einstellen …", nullptr, [](int) { openRemote(); }},
       {"Format", [] { return String(settings::formatName(S().format)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
       {"Raster", [] { return String(img::ditherName(S().dither)); },
@@ -258,7 +270,11 @@ static void buildMenu() {
       {"Testdruck", nullptr, [](int) { testPrint(); }},
       {"Papier vorschieben", nullptr, [](int) { feedPaper(); }},
       {"Drucker vergessen", nullptr, [](int) { printer::forget(); }},
-      {"Ausschalten", nullptr, [](int) { settings::save(); board::powerOff(); }},
+      {"Ausschalten", nullptr,
+       [](int) {
+         settings::save();
+         board::powerOff();
+       }},
   };
 }
 
@@ -379,6 +395,112 @@ static void printersTap(int x, int y) {
   }
 }
 
+// ------------------------------------------------------ Handy-Verbindung ----
+static constexpr int REMOTE_BTN_H = 34;
+
+static void drawRemote() {
+  canvas.fillScreen(C_BG);
+  canvas.setTextDatum(lgfx::textdatum_t::top_center);
+  const int cx = cfg::LCD_W / 2;
+  if (!web::active()) {
+    canvas.setFont(F_MED);
+    canvas.setTextColor(web::failed() ? C_ERR : C_DIM);
+    canvas.drawString(web::failed() ? "WLAN-Start fehlgeschlagen" : "WLAN startet …", cx, 120);
+  } else {
+    // Schritt 1: WLAN-QR (Handy-Kamera verbindet direkt). Schritt 2: Adresse der Seite.
+    const bool joined = web::clients() > 0;
+    char qr[96];
+    if (joined) snprintf(qr, sizeof qr, "%s", web::url());
+    else snprintf(qr, sizeof qr, "WIFI:T:WPA;S:%s;P:%s;;", web::ssid(), web::password());
+    const int Q = 172;
+    canvas.qrcode(qr, (cfg::LCD_W - Q) / 2, MENU_TITLE_H + 4, Q, 1, true);
+    int y = MENU_TITLE_H + Q + 8;
+    canvas.setFont(F_SMALL);
+    canvas.setTextColor(C_TEXT);
+    if (!joined) {
+      canvas.drawString("1. Mit der Handy-Kamera scannen", cx, y);
+      canvas.setTextColor(C_DIM);
+      char line[64];
+      snprintf(line, sizeof line, "%s  ·  %s", web::ssid(), web::password());
+      canvas.drawString(line, cx, y + 16);
+    } else {
+      canvas.drawString("2. Seite öffnet sich – sonst scannen", cx, y);
+      canvas.setTextColor(C_DIM);
+      canvas.drawString("http://192.168.4.1", cx, y + 16);
+    }
+  }
+  // WLAN aus
+  const int by = cfg::LCD_H - REMOTE_BTN_H - 2;
+  canvas.fillRoundRect(40, by, cfg::LCD_W - 80, REMOTE_BTN_H - 4, 8, C_BAR);
+  canvas.setFont(F_MED);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setTextColor(C_TEXT);
+  canvas.drawString("WLAN aus", cx, by + (REMOTE_BTN_H - 4) / 2);
+  drawTitle("Handy");
+}
+
+static void remoteTap(int x, int y) {
+  if (y < MENU_TITLE_H) {
+    if (x < 120) g_screen = Screen::Camera;  // WLAN bleibt an
+    return;
+  }
+  if (y > cfg::LCD_H - REMOTE_BTN_H - 4) {
+    web::stop();
+    g_screen = Screen::Menu;
+    toast("WLAN aus");
+  }
+}
+
+// Befehle und Bilder vom Handy (Web-Task) ausführen
+static void serviceWeb() {
+  for (web::Cmd c; (c = web::takeCommand()) != web::Cmd::None;) {
+    switch (c) {
+      case web::Cmd::Shoot:
+        if (g_screen != Screen::Camera) {
+          g_screen = Screen::Camera;
+          applyLightSetting();
+        }
+        g_shootRequest = true;
+        break;
+      case web::Cmd::TestPrint: testPrint(); break;
+      case web::Cmd::Feed: feedPaper(); break;
+      case web::Cmd::PowerOff:
+        settings::save();
+        board::powerOff();
+        break;
+      default: break;
+    }
+  }
+  uint8_t* gray;
+  int w, h;
+  if (web::takeUpload(gray, w, h)) {
+    const Settings& s = settings::get();
+    uint8_t lo = 0, hi = 255;
+    if (s.autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
+    printer::Job* j = newJob(gray, w, h);
+    j->proc = settings::procParams(s, lo, hi);
+    submitOrDrop(j, "Bild vom Handy -> Druck");
+  }
+  // Seite wurde auf dem Handy geöffnet -> zurück zur Live-Vorschau
+  if (g_screen == Screen::Remote && web::pageViews() != g_remoteViews0) {
+    g_screen = Screen::Camera;
+    applyLightSetting();
+    toast("Handy verbunden");
+  }
+  // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
+  static uint8_t lastLcd = 0;
+  static Light lastLight = Light::COUNT;
+  const Settings& s = settings::get();
+  if (s.lcdLevel != lastLcd) {
+    lastLcd = s.lcdLevel;
+    board::setBacklight(lastLcd);
+  }
+  if (s.light != lastLight) {
+    lastLight = s.light;
+    applyLightSetting();
+  }
+}
+
 // ------------------------------------------------------- Kamera-Ansicht ----
 static void drawStatusBar() {
   const printer::Status st = printer::status();
@@ -409,7 +531,8 @@ static void drawStatusBar() {
 
   char right[40];
   const Settings& s = settings::get();
-  int n = snprintf(right, sizeof right, "%s", settings::formatName(s.format));
+  int n = snprintf(right, sizeof right, "%s%s", web::active() ? "WLAN  " : "",
+                   settings::formatName(s.format));
   if (st.queued > 0) n += snprintf(right + n, sizeof right - n, "  ⧗%d", st.queued);
   if (st.battery >= 0) snprintf(right + n, sizeof right - n, "  %d%%", st.battery);
   canvas.setTextDatum(lgfx::textdatum_t::middle_right);
@@ -601,6 +724,7 @@ static void handleInput() {
         case Screen::Camera: cameraTap(g_tx0, g_ty0); break;
         case Screen::Menu: menuTap(g_tx0, g_ty0); break;
         case Screen::Printers: printersTap(g_tx0, g_ty0); break;
+        case Screen::Remote: remoteTap(g_tx0, g_ty0); break;
       }
       applyLightSetting();
     } else if (g_screen == Screen::Camera && g_ty0 > cfg::STATUS_H &&
@@ -639,6 +763,7 @@ void begin(bool cameraOk) {
 
 void loop() {
   handleInput();
+  serviceWeb();
 
   if (g_screen == Screen::Camera) {
     camera_fb_t* fb = g_cameraOk ? cam::grab() : nullptr;
@@ -671,11 +796,15 @@ void loop() {
   } else {
     // Menü / Druckerliste: nur neu zeichnen, wenn nötig (Liste: regelmäßig)
     static uint32_t lastDraw = 0;
-    if (g_dirty || (g_screen == Screen::Printers && millis() - lastDraw > 300) ||
-        millis() - g_toastAt < 1700) {
+    const uint32_t every = g_screen == Screen::Printers ? 300
+                           : g_screen == Screen::Remote ? 400
+                           : web::active() ? 600   // Menü: Änderungen vom Handy zeigen
+                                           : 0;
+    if (g_dirty || (every && millis() - lastDraw > every) || millis() - g_toastAt < 1700) {
       g_dirty = false;
       lastDraw = millis();
       if (g_screen == Screen::Menu) drawMenu();
+      else if (g_screen == Screen::Remote) drawRemote();
       else drawPrinters();
       drawToast();
       canvas.pushSprite(&lcd, 0, 0);
