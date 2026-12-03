@@ -159,7 +159,7 @@ function show(s){
     if(c.v!==f.v){c.v=f.v;c.set(f.v)}
     if(f.o&&c.opts){const j=JSON.stringify(f.o);if(j!==c.oj){c.oj=j;c.opts(f.o)}}}
   const p=s.p;let t=p.st;if(p.name)t+=' · '+p.name+(p.fam?' ('+p.fam+')':'');
-  if(p.st==='Druckt'&&p.pr>=0)t+=' · '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' in Warteschlange';if(p.bat>=0)t+=' · Akku '+p.bat+'%';
+  if(p.st==='Druckt'&&p.pr>=0)t+=' · '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' in Warteschlange';if(p.bat>=0)t+=' · Akku '+p.bat+'%';else if(p.low)t+=' · Akku schwach!';
   const sx=$('#sdx');if(sx)sx.textContent='Status: '+(s.sd||'?')+'.';
   $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
 }

@@ -214,6 +214,7 @@ static void handleV5X(const tp::Frame& f) {
         g_lastA1At = millis();
         portENTER_CRITICAL(&g_mux);
         g_status.battery = f.payload[3];
+        g_status.batteryLow = f.payload[3] < 15;
         portEXIT_CRITICAL(&g_mux);
         if (f.payload[6] || f.payload[7]) {
           message("Druckerfehler %02X/%02X", f.payload[6], f.payload[7]);
@@ -255,8 +256,34 @@ static void handleV5X(const tp::Frame& f) {
   }
 }
 
+// Meldungen des Druckers im seriellen Monitor zeigen (ohne Wiederholungen),
+// um weitere Felder (z. B. Akkustand in %) zu entschlüsseln
+static void logFrame(const tp::Frame& f) {
+  static uint8_t last[24];
+  static size_t lastLen = 0;
+  uint8_t cur[24];
+  size_t n = 0;
+  cur[n++] = f.cmd;
+  for (size_t i = 0; i < f.len && n < sizeof cur; ++i) cur[n++] = f.payload[i];
+  if (n == lastLen && memcmp(cur, last, n) == 0) return;
+  memcpy(last, cur, n);
+  lastLen = n;
+  char hex[3 * sizeof cur + 1];
+  for (size_t i = 0; i < n; ++i) snprintf(hex + 3 * i, 4, "%02X ", cur[i]);
+  Serial.printf("[printer] Meldung: %s(%u Byte Daten)\n", hex, (unsigned)f.len);
+}
+
 static void handleV5G(const tp::Frame& f) {
+  if (g_status.state != State::Printing) logFrame(f);
   if (f.cmd == 0xA3 && f.len >= 1) {
+    const bool low = (f.payload[0] & 0x08) != 0;  // Bit 3 = Akku schwach
+    if (low != g_status.batteryLow) {
+      Serial.printf("[printer] Akku %s\n", low ? "schwach" : "ok");
+      portENTER_CRITICAL(&g_mux);
+      g_status.batteryLow = low;
+      portEXIT_CRITICAL(&g_mux);
+      if (low) message("Drucker: Akku schwach");
+    }
     const char* err = tp::v5g::statusError(f.payload[0]);
     if (err && g_status.state == State::Printing) {
       g_printerError = err;
@@ -333,6 +360,7 @@ static void disconnect() {
   portENTER_CRITICAL(&g_mux);
   g_status.family = tp::Family::Unknown;
   g_status.battery = -1;
+  g_status.batteryLow = false;
   portEXIT_CRITICAL(&g_mux);
 }
 
@@ -622,6 +650,15 @@ static void task(void*) {
       }
     } else {
       pump();
+      // Im Leerlauf regelmäßig den Status (Akku) abfragen
+      static uint32_t lastPoll = 0;
+      if (g_status.state == State::Ready && millis() - lastPoll > 60000) {
+        lastPoll = millis();
+        if (g_family == tp::Family::V5G)
+          writeCtrl(tp::v5g::kConnectQuery, sizeof tp::v5g::kConnectQuery);
+        else if (g_family == tp::Family::V5X)
+          writeCtrl(tp::v5x::kStatusPoll, sizeof tp::v5x::kStatusPoll);
+      }
       Job* j = nullptr;
       if (xQueueReceive(g_jobs, &j, pdMS_TO_TICKS(50)) == pdTRUE && j) runJob(j);
     }

@@ -68,6 +68,14 @@ sind groß und halten Abstand zu den runden Display-Ecken:
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
 
+**Akku des Druckers:** Neben dem Druckernamen erscheint ein Batteriesymbol. Drucker der
+V5X-Familie (z. B. MXW01) melden den Füllstand in Prozent, das Symbol zeigt ihn an. Die
+klassischen V5G-Drucker (GB01, MX06 …) melden laut den bekannten Protokollbeschreibungen nur
+„Akku schwach“: Dann wird das Symbol rot und es kommt einmal ein Hinweis. Die Kamera fragt
+den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im seriellen
+Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
+herausfinden.
+
 **Menü:** große Zeilen, mit dem Finger scrollen. Werte (Helligkeit, Raster, …) öffnen
 eine eigene Seite mit großen **−** / **+**-Tasten; Schalter (An/Aus) wechseln direkt.
 

@@ -18,6 +18,7 @@ struct Status {
   int queued = 0;       // wartende Aufträge
   int progress = -1;    // 0..100 während des Drucks
   int battery = -1;     // Akkustand in % (nur V5X meldet ihn)
+  bool batteryLow = false;  // Drucker meldet "Akku schwach" (V5G: Statusbit, V5X: < 15 %)
   char message[48] = "";
   uint32_t messageAt = 0;
 };

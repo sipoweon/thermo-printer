@@ -770,6 +770,20 @@ static constexpr int CB_L = 46, CB_R_X = cfg::LCD_W - 46;
 static constexpr int CB_TOP = 40, CB_BOT = cfg::LCD_H - 40;
 static constexpr int CB_HIT = 32;                     // großzügige Touch-Fläche
 
+// Akku des Druckers: Füllstand (wenn bekannt), rot bei "Akku schwach". 16 x 9 Pixel.
+static constexpr int BAT_W = 16;
+static bool hasBattery(const printer::Status& st) { return st.battery >= 0 || st.batteryLow; }
+static void batteryIcon(int x, int cy, const printer::Status& st) {
+  const uint16_t col = st.batteryLow ? C_ERR : C_TEXT;
+  const int y = cy - 4;
+  canvas.drawRect(x, y, BAT_W - 2, 9, col);
+  canvas.fillRect(x + BAT_W - 2, y + 3, 2, 3, col);
+  int fill = 0;
+  if (st.battery >= 0) fill = (BAT_W - 6) * std::min(100, st.battery) / 100;
+  else if (st.batteryLow) fill = 2;
+  if (fill > 0) canvas.fillRect(x + 2, y + 2, std::max(1, fill), 5, col);
+}
+
 static void drawControls() {
   const printer::Status st = printer::status();
   const Settings& s = settings::get();
@@ -796,15 +810,18 @@ static void drawControls() {
   }
   canvas.setFont(F_SMALL);
   const int qw = st.queued > 0 ? 18 : 0;  // Warteschlange als kleine Zahl im Kreis
-  const int sw = std::min(100, (int)canvas.textWidth(txt) + 26 + qw);
+  const bool bat = st.state == printer::State::Ready && hasBattery(st);
+  const int bw = bat ? BAT_W + 8 : 0;
+  const int sw = std::min(100, (int)canvas.textWidth(txt) + 26 + qw + bw);
   const int sx = (cfg::LCD_W - sw) / 2;
   pill(sx, 8, sw, 24, C_BAR);
   canvas.fillCircle(sx + 12, 20, 4, dot);
-  canvas.setClipRect(sx + 20, 8, sw - 24 - qw, 24);
+  canvas.setClipRect(sx + 20, 8, sw - 24 - qw - bw, 24);
   canvas.setTextDatum(lgfx::textdatum_t::middle_left);
   canvas.setTextColor(C_TEXT);
   canvas.drawString(txt, sx + 21, 20);
   canvas.clearClipRect();
+  if (bat) batteryIcon(sx + sw - 8 - qw - BAT_W, 20, st);
   if (qw) {
     canvas.fillCircle(sx + sw - 14, 20, 8, C_BLUE);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);

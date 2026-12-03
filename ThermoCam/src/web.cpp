@@ -151,6 +151,7 @@ static String stateJson() {
   o += ",\"fam\":";
   jsonStr(o, st.family == tp::Family::Unknown ? "" : tp::familyName(st.family));
   o += ",\"q\":" + String(st.queued) + ",\"pr\":" + String(st.progress) + ",\"bat\":" + String(st.battery);
+  o += ",\"low\":" + String(st.batteryLow ? 1 : 0);
   o += ",\"msg\":";
   jsonStr(o, st.messageAt && millis() - st.messageAt < 5000 ? st.message : "");
   o += "},\"sd\":";
