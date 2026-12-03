@@ -533,8 +533,11 @@ static void buildMenu() {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
        }},
-      {Kind::Toggle, "Schnelle Vorschau", [] { return onOff(S().fastCam); },
-       [](int) { S().fastCam = !S().fastCam; }},  // Kamera startet in serviceWeb() neu
+      {Kind::Value, "Kameratakt", [] { return String(S().camMhz) + " MHz"; },
+       [](int d) {  // Kamera startet in serviceWeb() neu
+         int i = settings::camMhzIndex(S().camMhz) + d;
+         S().camMhz = kCamMhz[std::max(0, std::min(kCamMhzCount - 1, i))];
+       }},
 
       header("SD-KARTE"),
       {Kind::Value, "Speichern", [] { return String(settings::sdSaveName(S().sdSave)); },
@@ -911,11 +914,12 @@ static void serviceWeb() {
   }
   // Kameratakt geändert (Menü oder Handy): Kamera neu starten. Hier wird gerade kein
   // Kamerabild gehalten.
-  static bool lastFast = settings::get().fastCam;
-  if (settings::get().fastCam != lastFast) {
-    lastFast = settings::get().fastCam;
-    g_cameraOk = cam::restart(lastFast);
-    toast(g_cameraOk ? (lastFast ? "Kamera: 16 MHz" : "Kamera: 10 MHz") : "Kamera-Fehler");
+  static uint8_t lastMhz = settings::get().camMhz;
+  if (settings::get().camMhz != lastMhz) {
+    lastMhz = settings::get().camMhz;
+    g_cameraOk = cam::restart(lastMhz);
+    if (g_cameraOk) toast("Kamera: %d MHz", lastMhz);
+    else toast("Kamera-Fehler");
   }
   // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
   static uint8_t lastLcd = 0;
@@ -1347,11 +1351,14 @@ void loop() {
     camera_fb_t* fb = g_cameraOk ? cam::grab() : nullptr;
     const uint32_t wait = micros() - t0;
     g_tWait += wait;
+    // Der Abstand zum letzten Bild enthält die Wartezeit des *vorigen* Durchlaufs
+    static uint32_t prevWait = 0;
     if (g_lastFrameUs && t0 - g_lastFrameUs > 250000 && !g_shootRequest && millis() > g_freezeUntil + 300)
-      Serial.printf("[ui] Ruckler bei %lu s: %lu ms seit dem letzten Bild (Kamera warten %lu ms, "
-                    "Drucker: %s)\n",
+      Serial.printf("[ui] Ruckler bei %lu s: %lu ms seit dem letzten Bild, davon %lu ms auf ein "
+                    "gültiges Kamerabild gewartet (Drucker: %s)\n",
                     (unsigned long)(millis() / 1000), (unsigned long)((t0 - g_lastFrameUs) / 1000),
-                    (unsigned long)(wait / 1000), printerStateName());
+                    (unsigned long)(prevWait / 1000), printerStateName());
+    prevWait = wait;
     g_lastFrameUs = t0;
     const bool frozen = millis() < g_freezeUntil;
     if (g_shootRequest && fb) {
@@ -1391,7 +1398,7 @@ void loop() {
         Serial.printf("[ui] pro Bild: Kamera warten %.1f | Bild berechnen %.1f | Display %.1f ms "
                       "(%s, %d MHz)\n",
                       g_tWait / n, g_tProc / n, g_tPush / n,
-                      g_helper ? "2 Kerne" : "1 Kern", settings::get().fastCam ? cfg::CAM_XCLK_FAST_HZ / 1000000 : cfg::CAM_XCLK_HZ / 1000000);
+                      g_helper ? "2 Kerne" : "1 Kern", settings::get().camMhz);
         g_tWait = g_tProc = g_tPush = g_tN = 0;
       }
     }

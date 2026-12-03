@@ -27,11 +27,15 @@ void load() {
     if (tmp.version == 6) tmp.version = 7;  // v6 -> v7: sdSave (Standard aus Settings())
     // v7 -> v9: Belichtung, Ausrichtung, Auslöseton liegen hinter dem alten Block und
     // haben deshalb schon ihre Standardwerte
-    if (tmp.version == 7) tmp.version = 9;
+    if (tmp.version == 7) tmp.version = 10;
     if (tmp.version == 8) {  // v8 -> v9: Belichtung in ganzen Blenden, quer als Standard
       tmp.exposure = (int8_t)(tmp.exposure / 2);
       tmp.orient = Orient::QuerLinks;
       tmp.version = 9;
+    }
+    if (tmp.version == 9) {  // v9 -> v10: Kameratakt wählbar
+      tmp.camMhz = tmp.fastCam ? 16 : 10;
+      tmp.version = 10;
     }
     if (tmp.version == Settings().version) g_settings = tmp;
   }
@@ -82,6 +86,12 @@ const char* sdSaveName(SdSave v) {
     case SdSave::Both: return "Foto+Druck";
     default: return "?";
   }
+}
+
+int camMhzIndex(uint8_t mhz) {
+  for (int i = 0; i < kCamMhzCount; ++i)
+    if (kCamMhz[i] == mhz) return i;
+  return 1;
 }
 
 const char* orientName(Orient o) {

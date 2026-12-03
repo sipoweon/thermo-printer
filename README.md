@@ -356,15 +356,16 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
   unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
-- **Vorschau ruckelt / Bildfehler:** Menü → Kamera → **Schnelle Vorschau** steht
-  standardmäßig an (Kameratakt 16 statt 10 MHz, ~9 statt ~6 Bilder/s; mit 20 MHz gab es
-  alle 10–20 s kurze Bildfehler). Zeigt das Bild Streifen oder Aussetzer, ausschalten. Bei
-  wenig Licht wird jede Kamera langsamer (längere Belichtung). Im seriellen Monitor steht
-  alle 5 s, wo die Zeit pro Bild bleibt, und jeder Ruckler (`[ui] Ruckler bei … s`).
-  Unvollständige Kamerabilder verwirft der Treiber; sie erscheinen gesammelt als
-  `[ui] Kamera: N unvollständige Bilder verworfen`. (Die Einzelmeldungen `cam_hal: FB-SIZE`
-  werden unterdrückt – ihre Ausgabe über den seriellen Port blockierte den Kamera-Task und
-  löste Serien weiterer Fehlbilder und sekundenlange Hänger aus.)
+- **Vorschau ruckelt / hängt kurz:** Menü → KAMERA → **Kameratakt** (8 / 10 / 16 / 20 MHz,
+  auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
+  bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
+  unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
+  selbst nutzt 10 MHz. Bei wenig Licht wird jede Kamera langsamer (längere Belichtung).
+  Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt, jeder Ruckler
+  (`[ui] Ruckler bei … s`) und die Zahl verworfener Bilder
+  (`[ui] Kamera: N unvollständige Bilder verworfen`). Die Einzelmeldungen `cam_hal: FB-SIZE`
+  des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
+  Kamera-Task zusätzlich.
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Die AI-Taste weckt bei „gedrückt“
   (LOW). Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die

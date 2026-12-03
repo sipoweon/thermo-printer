@@ -66,6 +66,10 @@ static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
 static const char* sdName(int i) { return settings::sdSaveName((SdSave)i); }
+static const char* camClkName(int i) {
+  static const char* n[] = {"8 MHz", "10 MHz (Elecrow)", "16 MHz", "20 MHz"};
+  return i >= 0 && i < kCamMhzCount ? n[i] : "?";
+}
 static const char* orientName(int i) { return settings::orientName((Orient)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
 static Look& L(Settings& s) { return settings::look(s); }
@@ -116,8 +120,9 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
-    {"fastcam", "Schnelle Vorschau (16 MHz)", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
-     [](const Settings& s) { return (int)s.fastCam; }, [](Settings& s, int v) { s.fastCam = v != 0; }},
+    {"camclk", "Kameratakt (höher = flüssiger)", "Kamera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
+     false, [](const Settings& s) { return settings::camMhzIndex(s.camMhz); },
+     [](Settings& s, int v) { s.camMhz = kCamMhz[v]; }},
     {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },
      [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},

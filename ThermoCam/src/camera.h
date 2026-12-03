@@ -8,8 +8,8 @@
 
 namespace cam {
 
-bool begin(bool fast = false);  // fast: 16 statt 10 MHz Kameratakt
-bool restart(bool fast);        // neu starten (kein Bild darf gerade gehalten werden)
+bool begin(uint8_t mhz = 10);  // Kameratakt (XCLK) in MHz
+bool restart(uint8_t mhz);     // neu starten (kein Bild darf gerade gehalten werden)
 camera_fb_t* grab();  // neuestes Bild (RGB565, Big-Endian)
 void release(camera_fb_t* fb);
 // Vom Treiber verworfene, unvollständige Bilder ("cam_hal: FB-SIZE") seit dem letzten Aufruf.

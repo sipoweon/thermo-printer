@@ -63,7 +63,7 @@ uint32_t takeBadFrames() {
   return n;
 }
 
-bool begin(bool fast) {
+bool begin(uint8_t mhz) {
 #if defined(ESP_PLATFORM)
   esp_rom_install_channel_putc(1, filterPutc);  // nach Serial.begin() (das setzt den UART-putc)
 #endif
@@ -84,7 +84,7 @@ bool begin(bool fast) {
   c.pin_vsync = cfg::CAM_PIN_VSYNC;
   c.pin_href = cfg::CAM_PIN_HREF;
   c.pin_pclk = cfg::CAM_PIN_PCLK;
-  c.xclk_freq_hz = fast ? cfg::CAM_XCLK_FAST_HZ : cfg::CAM_XCLK_HZ;
+  c.xclk_freq_hz = (int)kCamMhz[settings::camMhzIndex(mhz)] * 1000000;
   c.ledc_timer = LEDC_TIMER_0;
   c.ledc_channel = LEDC_CHANNEL_0;
   c.pixel_format = PIXFORMAT_RGB565;
@@ -111,9 +111,9 @@ bool begin(bool fast) {
   return true;
 }
 
-bool restart(bool fast) {
+bool restart(uint8_t mhz) {
   esp_camera_deinit();
-  return begin(fast);
+  return begin(mhz);
 }
 
 camera_fb_t* grab() { return esp_camera_fb_get(); }

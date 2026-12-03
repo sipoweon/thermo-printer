@@ -35,7 +35,7 @@ void setup() {
   lcd.setRotation(0);
   board::setBacklight(settings::get().lcdLevel);
 
-  const bool camOk = cam::begin(settings::get().fastCam);
+  const bool camOk = cam::begin(settings::get().camMhz);
   sound::begin();  // Auslöseton (I2S), Verstärker bleibt bis zum Ton stumm
   printer::begin();
   web::begin();
