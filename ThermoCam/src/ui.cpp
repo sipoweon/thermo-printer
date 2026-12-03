@@ -1130,7 +1130,8 @@ void loop() {
       g_fps = g_fpsFrames / 5;
       g_fpsFrames = 0;
       g_fpsT0 = millis();
-      Serial.printf("[ui] %d fps, PSRAM frei %u KB, intern %u KB\n", g_fps,
+      Serial.printf("[ui] %d fps, Chip %.0f °C, PSRAM frei %u KB, intern %u KB\n", g_fps,
+                    temperatureRead(),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
       if (g_tN) {  // wo die Zeit pro Bild bleibt (ms)
