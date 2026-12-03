@@ -52,7 +52,8 @@ static bool g_cameraOk = false;
 static bool g_dirty = true;
 
 // Kamera-Ansicht
-static uint8_t* g_prev = nullptr;   // Graustufen/1-Bit der Vorschau
+static uint8_t* g_prev = nullptr;
+static bool g_prevInternal = false;   // Graustufen/1-Bit der Vorschau
 static float g_lo = 0, g_hi = 255;  // geglättete Auto-Level-Werte
 static bool g_controls = true;      // Bedienelemente eingeblendet
 static bool g_shootRequest = false;
@@ -877,6 +878,9 @@ static void drawToast() {
   canvas.drawString(msg, cfg::LCD_W / 2, y + 15);
 }
 
+// Zeitmessung der Vorschau (Mittelwerte im seriellen Monitor alle 5 s)
+static uint32_t g_tWait, g_tSample, g_tProc, g_tBlit, g_tPush, g_tN;
+
 static void renderCameraFrame(camera_fb_t* fb) {
   const Settings& s = settings::get();
   canvas.fillScreen(C_BG);
@@ -890,7 +894,10 @@ static void renderCameraFrame(camera_fb_t* fb) {
   }
   const View v = viewFor(s.format, fb->width, fb->height);
   const int w = v.w, h = v.h;
+  uint32_t t = micros();
   img::sampleRgb565BE(fb->buf, fb->width, fb->height, v.src, g_prev, w, h, s.mirror, s.flip);
+  g_tSample += micros() - t;
+  t = micros();
   uint8_t lo, hi;
   img::findLevels(g_prev, (size_t)w * h, lo, hi);
   g_lo = g_lo * 0.7f + lo * 0.3f;  // ruhiger, kein Flackern
@@ -898,7 +905,10 @@ static void renderCameraFrame(camera_fb_t* fb) {
   img::ProcParams p = settings::procParams(s, (uint8_t)g_lo, (uint8_t)g_hi);
   if (p.sharpen) p.sharpen = std::max(1, p.sharpen - 1);  // Vorschau ist kleiner
   img::process(g_prev, w, h, p);
+  g_tProc += micros() - t;
+  t = micros();
   blitView(g_prev, v);
+  g_tBlit += micros() - t;
 }
 
 static void shoot(camera_fb_t*& fb) {
@@ -1027,6 +1037,7 @@ void begin(bool cameraOk) {
   const size_t prevSize = (size_t)cfg::PREVIEW_W * cfg::PREVIEW_H;
   if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) > prevSize + 80 * 1024)
     g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  g_prevInternal = g_prev != nullptr;
   if (!g_prev) g_prev = (uint8_t*)heap_caps_malloc(prevSize, MALLOC_CAP_SPIRAM);
   buildMenu();
   applyLightSetting();
@@ -1037,7 +1048,9 @@ void loop() {
   serviceWeb();
 
   if (g_screen == Screen::Camera) {
+    uint32_t t0 = micros();
     camera_fb_t* fb = g_cameraOk ? cam::grab() : nullptr;
+    g_tWait += micros() - t0;
     const bool frozen = millis() < g_freezeUntil;
     if (g_shootRequest && fb) {
       g_shootRequest = false;
@@ -1052,7 +1065,10 @@ void loop() {
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
     if (g_controls) drawControls();
     drawToast();
+    t0 = micros();
     pushCanvas();
+    g_tPush += micros() - t0;
+    ++g_tN;
 
     ++g_fpsFrames;
     if (millis() - g_fpsT0 > 5000) {
@@ -1062,6 +1078,14 @@ void loop() {
       Serial.printf("[ui] %d fps, PSRAM frei %u KB, intern %u KB\n", g_fps,
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+      if (g_tN) {  // wo die Zeit pro Bild bleibt (ms)
+        const float n = g_tN * 1000.0f;
+        Serial.printf("[ui] pro Bild: Kamera warten %.1f | abtasten %.1f | rastern %.1f | "
+                      "zeichnen %.1f | Display %.1f ms (Vorschau %s)\n",
+                      g_tWait / n, g_tSample / n, g_tProc / n, g_tBlit / n, g_tPush / n,
+                      g_prevInternal ? "intern" : "PSRAM");
+        g_tWait = g_tSample = g_tProc = g_tBlit = g_tPush = g_tN = 0;
+      }
     }
   } else {
     // Menüs: nur neu zeichnen, wenn nötig (Druckerliste/QR regelmäßig)
