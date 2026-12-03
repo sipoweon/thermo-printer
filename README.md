@@ -145,6 +145,17 @@ Looks wieder auf die Werkswerte. Der Name bleibt.
 4. Sobald die Seite offen ist, springt die Kamera zurück zur Live-Vorschau – Änderungen am
    Handy sind dort sofort zu sehen.
 
+Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
+**Kamera** (Drucker-Status, Look ‹ ›, Belichtung − / +, großer Auslöser, Nochmal / Vorschub /
+Testdruck), **Looks** (Look wählen, Name, Raster, Helligkeit, Kontrast, Gamma, Schärfe),
+**Fotos** (SD-Karte, Bild vom Handy drucken) und **Einstellungen** (Bild & Druck, Kamera,
+SD-Karte, Drucker, WLAN beenden, Ausschalten).
+
+**Vollbild:** Unter Android geht die Seite beim ersten Antippen in den Vollbildmodus.
+Safari auf dem iPhone kann das nicht. Dort über Teilen → **„Zum Home-Bildschirm“** ein
+App-Symbol anlegen: Von dort startet die Seite ohne Browserleisten, solange das Handy mit
+dem Kamera-WLAN verbunden ist.
+
 Warum zwei Codes? Würde sich die Seite von selbst öffnen (wie ein Hotel-WLAN-Login), liefe
 sie in einem Mini-Fenster, in dem man keine Fotos auswählen kann. Die Kamera meldet dem
 Handy deshalb „Internet ok“, und die Seite wird im richtigen Browser geöffnet.

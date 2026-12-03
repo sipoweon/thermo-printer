@@ -18,6 +18,7 @@
 #include "protocol.h"
 #include "settings.h"
 #include "storage.h"
+#include "web_icon.h"
 #include "web_page.h"
 
 namespace web {
@@ -67,7 +68,7 @@ static const char* protoName(int i) { return settings::protoName((ProtoChoice)i)
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
 static const char* sdName(int i) { return settings::sdSaveName((SdSave)i); }
 static const char* camClkName(int i) {
-  static const char* n[] = {"8 MHz", "10 MHz (Elecrow)", "16 MHz", "20 MHz"};
+  static const char* n[] = {"8 MHz", "10 MHz", "16 MHz", "20 MHz"};
   return i >= 0 && i < kCamMhzCount ? n[i] : "?";
 }
 static const char* orientName(int i) { return settings::orientName((Orient)i); }
@@ -218,6 +219,15 @@ static void hRoot() {
   g_pageViews.fetch_add(1);
   g_srv->sendHeader("Cache-Control", "no-store");
   g_srv->send_P(200, "text/html; charset=utf-8", kPage, sizeof(kPage) - 1);
+}
+
+static void hManifest() {
+  g_srv->send_P(200, "application/manifest+json", kManifest, sizeof(kManifest) - 1);
+}
+
+static void hIcon() {
+  g_srv->sendHeader("Cache-Control", "max-age=86400");
+  g_srv->send_P(200, "image/png", (const char*)kIconPng, sizeof(kIconPng));
 }
 
 static void hState() { sendJson(stateJson()); }
@@ -486,6 +496,8 @@ static bool startNow() {
   g_srv->on("/api/choose", HTTP_GET, hChoose);
   g_srv->on("/api/print", HTTP_POST, hUploadDone, hUploadChunk);
   g_srv->on("/api/photos", HTTP_GET, hPhotos);
+  g_srv->on("/manifest.json", HTTP_GET, hManifest);
+  g_srv->on("/icon.png", HTTP_GET, hIcon);
   g_srv->on("/photo", HTTP_GET, hPhoto);
   g_srv->onNotFound(hNotFound);
   g_srv->begin();
