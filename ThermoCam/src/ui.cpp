@@ -79,7 +79,7 @@ static void toView(int& x, int& y) {
 }
 
 
-enum class Screen { Camera, Menu, Edit, Printers, Remote };
+enum class Screen { Camera, Menu, List, Edit, Printers, Remote };  // Menu = Karten, List = Kategorie
 static Screen g_screen = Screen::Camera;
 static bool g_cameraOk = false;
 static bool g_dirty = true;
@@ -117,6 +117,8 @@ static uint32_t g_remoteViews0 = 0;  // Seitenaufrufe beim Öffnen des QR-Bildsc
 static int g_menuScroll = 0;
 static int g_menuScrollStart = 0;
 static int g_editIdx = -1;
+static int g_cat = 0;                    // geöffnete Menükategorie (Index in g_cats)
+static Screen g_printersBack = Screen::Menu;  // wohin "Zurück" in der Druckerauswahl führt
 
 static void toast(const char* fmt, ...) {
   va_list ap;
@@ -414,7 +416,9 @@ static void drawTitle(const char* title) {
   canvas.drawString("Zurück", 55, 24);
   canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-  canvas.drawString(title, VW() - 30, 24);
+  // langer Titel (hochkant "Bild & Druck"): näher an den Rand statt in den Zurück-Knopf
+  const int right = canvas.textWidth(title) > VW() - 30 - 126 ? VW() - 16 : VW() - 30;
+  canvas.drawString(title, right, 24);
 }
 static bool titleBackHit(int x, int y) { return y < TITLE_H && x < 130; }
 
@@ -460,7 +464,6 @@ static void openRemote() {
 
 static void openMenu() {
   g_screen = Screen::Menu;
-  g_menuScroll = 0;
   g_dirty = true;
   applyLightSetting();
 }
@@ -475,11 +478,10 @@ static void shutdown() {
 static MenuItem header(const char* t) { return {Kind::Header, t, nullptr, nullptr}; }
 static MenuItem action(const char* t, std::function<void(int)> f) { return {Kind::Action, t, nullptr, f}; }
 
+static void buildCats();
 static void buildMenu() {
   g_items = {
-      action("Am Handy einstellen", [](int) { openRemote(); }),
-
-      header("LOOK"),
+      header("Look"),
       {Kind::Value, "Look", [] { return String(LK().name); }, [](int d) { switchLook(d); }},
       {Kind::Value, "Raster", [] { return String(img::ditherName(LK().dither)); },
        [](int d) { cycle(LK().dither, d, (int)img::Dither::COUNT); }, true},
@@ -507,7 +509,7 @@ static void buildMenu() {
         toast("%s zurückgesetzt", LK().name);
       }),
 
-      header("BILD & DRUCK"),
+      header("Bild & Druck"),
       {Kind::Value, "Belichtung", [] { return settings::exposureText(S().exposure); },
        [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
       {Kind::Value, "Format", [] { return String(settings::formatName(S().format)); },
@@ -521,7 +523,7 @@ static void buildMenu() {
       {Kind::Toggle, "Spiegeln", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
       {Kind::Toggle, "Kopfüber", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
 
-      header("KAMERA"),
+      header("Kamera"),
       {Kind::Value, "Ausrichtung", [] { return String(settings::orientName(S().orient)); },
        [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
       {Kind::Toggle, "Auslöseton", [] { return onOff(S().shutterSound); },
@@ -538,8 +540,9 @@ static void buildMenu() {
          int i = settings::camMhzIndex(S().camMhz) + d;
          S().camMhz = kCamMhz[std::max(0, std::min(kCamMhzCount - 1, i))];
        }},
+      action("Ausschalten", [](int) { shutdown(); }),
 
-      header("SD-KARTE"),
+      header("SD-Karte"),
       {Kind::Value, "Speichern", [] { return String(settings::sdSaveName(S().sdSave)); },
        [](int d) { cycle(S().sdSave, d, (int)SdSave::COUNT); }},
       action("Karte prüfen", [](int) {
@@ -547,64 +550,105 @@ static void buildMenu() {
         toast("SD-Karte wird gesucht");
       }),
 
-      header("DRUCKER"),
+      header("Drucker"),
       action("Testdruck", [](int) { testPrint(); }),
       action("Papier vorschieben", [](int) { feedPaper(); }),
       action("Letztes Bild nochmal", [](int) { printer::reprintLast(); toast("Nochmal"); }),
       action("Drucker suchen", [](int) {
         printer::startScan();
+        g_printersBack = Screen::List;
         g_screen = Screen::Printers;
       }),
       {Kind::Value, "Protokoll", [] { return String(settings::protoName(S().protocol)); },
        [](int d) { cycle(S().protocol, d, (int)ProtoChoice::COUNT); }},
       action("Drucker vergessen", [](int) { printer::forget(); }),
-
-      header("SYSTEM"),
-      action("Ausschalten", [](int) { shutdown(); }),
   };
+  buildCats();
+}
+
+// Kategorien = Abschnitte zwischen den Überschriften in g_items
+struct Cat {
+  const char* title;
+  int first, end;  // Einträge [first, end) ohne Überschrift
+};
+static std::vector<Cat> g_cats;
+
+static void buildCats() {
+  g_cats.clear();
+  for (int i = 0; i < (int)g_items.size(); ++i) {
+    if (g_items[i].kind == Kind::Header) g_cats.push_back({g_items[i].label, i + 1, i + 1});
+    else if (!g_cats.empty()) g_cats.back().end = i + 1;
+  }
 }
 
 static constexpr int ROW_H = 44;
-static constexpr int HEAD_H = 28;
 static constexpr int MENU_BOTTOM_PAD = 44;  // letzte Zeile über die runden Ecken scrollen
 
-static int itemH(const MenuItem& it) { return it.kind == Kind::Header ? HEAD_H : ROW_H; }
+static const Cat& curCat() { return g_cats[std::max(0, std::min((int)g_cats.size() - 1, g_cat))]; }
+static int listContentH() { return (curCat().end - curCat().first) * ROW_H + MENU_BOTTOM_PAD; }
+static int menuMaxScroll() { return std::max(0, listContentH() - (VH() - TITLE_H)); }
 
-static int menuContentH() {
-  int h = 0;
-  for (const MenuItem& it : g_items) h += itemH(it);
-  return h + MENU_BOTTOM_PAD;
+// ---- Startseite: eine Karte pro Kategorie, davor "Handy" ----
+static const char* printerStateName();
+static constexpr int CARD_GAP = 8, CARD_COLS = 2, CARD_ROWS = 3;
+static int cardCount() { return 1 + (int)g_cats.size(); }
+static void cardRect(int i, int& x, int& y, int& w, int& h) {
+  const int m = 10, top = TITLE_H + 8;
+  const int bottom = VH() - (VW() > VH() ? 10 : 24);  // hochkant unten runde Ecken
+  w = (VW() - 2 * m - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS;
+  h = (bottom - top - (CARD_ROWS - 1) * CARD_GAP) / CARD_ROWS;
+  x = m + (i % CARD_COLS) * (w + CARD_GAP);
+  y = top + (i / CARD_COLS) * (h + CARD_GAP);
 }
 
-static int menuMaxScroll() { return std::max(0, menuContentH() - (VH() - TITLE_H)); }
+static String cardSub(int i) {
+  if (i == 0) return web::active() ? "WLAN an" : "QR-Code";
+  const String t = g_cats[i - 1].title;
+  const Settings& s = S();
+  if (t == "Look") return String(LK().name) + " · " + img::ditherName(LK().dither);
+  if (t == "Bild & Druck") {
+    String r = settings::formatName(s.format);
+    if (s.exposure) {
+      r += " · ";
+      r += settings::exposureText(s.exposure);
+      r += " EV";
+    }
+    r += " · Dichte ";
+    r += String(s.density);
+    return r;
+  }
+  if (t == "Kamera") return String(settings::orientName(s.orient)) + " · " + String(s.camMhz) + " MHz";
+  if (t == "SD-Karte") return storage::stateText();
+  if (t == "Drucker") {
+    const printer::Status st = printer::status();
+    return st.name[0] ? String(st.name) + " · " + printerStateName() : String(printerStateName());
+  }
+  return "";
+}
+
+// Text kürzen: hinten Teile " · …" weglassen, bis er passt
+static String fitParts(String t, int maxW) {
+  int cut;
+  while (canvas.textWidth(t.c_str()) > maxW && (cut = t.lastIndexOf(" · ")) > 0) t = t.substring(0, cut);
+  return t;
+}
 
 static void drawMenu() {
   canvas.fillScreen(C_BG);
-  int y = TITLE_H + 4 - g_menuScroll;
-  for (const MenuItem& it : g_items) {
-    const int h = itemH(it);
-    if (y + h > TITLE_H && y < VH()) {
-      if (it.kind == Kind::Header) {
-        canvas.setFont(F_SMALL);
-        canvas.setTextColor(C_DIM);
-        canvas.setTextDatum(lgfx::textdatum_t::bottom_left);
-        canvas.drawString(it.label, 24, y + h - 5);
-      } else {
-        canvas.fillRoundRect(14, y + 3, VW() - 28, h - 6, 10, C_BAR);
-        canvas.setFont(F_MED);
-        canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-        canvas.setTextColor(it.kind == Kind::Action ? C_ACCENT : C_TEXT);
-        canvas.drawString(it.label, 26, y + h / 2);
-        if (it.value) {
-          canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-          canvas.setTextColor(it.kind == Kind::Toggle && it.value() == "Aus" ? C_DIM : C_ACCENT);
-          canvas.drawString(it.value().c_str(), VW() - 26, y + h / 2);
-        } else {
-          chevron(VW() - 32, y + h / 2, +1, 5, C_DIM);
-        }
-      }
-    }
-    y += h;
+  for (int i = 0; i < cardCount(); ++i) {
+    int x, y, w, h;
+    cardRect(i, x, y, w, h);
+    canvas.fillRoundRect(x, y, w, h, 12, C_BAR);
+    const int cx = x + w / 2;
+    canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+    canvas.setFont(F_MED);
+    canvas.setTextColor(i == 0 ? C_ACCENT : C_TEXT);
+    canvas.drawString(i == 0 ? "Handy" : g_cats[i - 1].title, cx, y + h / 2 - 9);
+    canvas.setFont(F_SMALL);
+    canvas.setTextColor(i == 0 && web::active() ? C_ACCENT : C_DIM);
+    canvas.setClipRect(x + 4, y, w - 8, h);
+    canvas.drawString(fitParts(cardSub(i), w - 12).c_str(), cx, y + h / 2 + 11);
+    canvas.clearClipRect();
   }
   drawTitle("Menü");
 }
@@ -614,29 +658,71 @@ static void menuTap(int x, int y) {
     goCamera();
     return;
   }
-  if (y < TITLE_H) return;
-  int top = TITLE_H + 4 - g_menuScroll;
-  for (size_t i = 0; i < g_items.size(); ++i) {
-    MenuItem& it = g_items[i];
-    const int h = itemH(it);
-    if (y >= top && y < top + h) {
-      switch (it.kind) {
-        case Kind::Header: break;
-        case Kind::Action: it.change(0); break;
-        case Kind::Toggle:
-          it.change(0);
-          settings::markDirty();
-          break;
-        case Kind::Value:
-          g_editIdx = (int)i;
-          g_screen = Screen::Edit;
-          break;
-      }
-      g_dirty = true;
-      return;
+  for (int i = 0; i < cardCount(); ++i) {
+    int cx, cy, w, h;
+    cardRect(i, cx, cy, w, h);
+    if (x < cx - CARD_GAP / 2 || x >= cx + w + CARD_GAP / 2 || y < cy - CARD_GAP / 2 ||
+        y >= cy + h + CARD_GAP / 2)
+      continue;
+    if (i == 0) {
+      openRemote();
+    } else {
+      g_cat = i - 1;
+      g_menuScroll = 0;
+      g_screen = Screen::List;
     }
-    top += h;
+    g_dirty = true;
+    return;
   }
+}
+
+// ---- Liste einer Kategorie ----
+static void drawList() {
+  canvas.fillScreen(C_BG);
+  const Cat& c = curCat();
+  int y = TITLE_H + 4 - g_menuScroll;
+  for (int i = c.first; i < c.end; ++i, y += ROW_H) {
+    const MenuItem& it = g_items[i];
+    if (y + ROW_H <= TITLE_H || y >= VH()) continue;
+    canvas.fillRoundRect(14, y + 3, VW() - 28, ROW_H - 6, 10, C_BAR);
+    canvas.setFont(F_MED);
+    canvas.setTextDatum(lgfx::textdatum_t::middle_left);
+    canvas.setTextColor(it.kind == Kind::Action ? C_ACCENT : C_TEXT);
+    canvas.drawString(it.label, 26, y + ROW_H / 2);
+    if (it.value) {
+      canvas.setTextDatum(lgfx::textdatum_t::middle_right);
+      canvas.setTextColor(it.kind == Kind::Toggle && it.value() == "Aus" ? C_DIM : C_ACCENT);
+      canvas.drawString(it.value().c_str(), VW() - 26, y + ROW_H / 2);
+    } else {
+      chevron(VW() - 32, y + ROW_H / 2, +1, 5, C_DIM);
+    }
+  }
+  drawTitle(c.title);
+}
+
+static void listTap(int x, int y) {
+  if (titleBackHit(x, y)) {
+    openMenu();
+    return;
+  }
+  if (y < TITLE_H) return;
+  const Cat& c = curCat();
+  const int i = c.first + (y - (TITLE_H + 4 - g_menuScroll)) / ROW_H;
+  if (y < TITLE_H + 4 - g_menuScroll || i >= c.end) return;
+  MenuItem& it = g_items[i];
+  switch (it.kind) {
+    case Kind::Header: break;
+    case Kind::Action: it.change(0); break;
+    case Kind::Toggle:
+      it.change(0);
+      settings::markDirty();
+      break;
+    case Kind::Value:
+      g_editIdx = i;
+      g_screen = Screen::Edit;
+      break;
+  }
+  g_dirty = true;
 }
 
 // ------------------------------------------------- Wert ändern (− / +) ----
@@ -678,7 +764,7 @@ static void drawEdit() {
 static void editTap(int x, int y) {
   const int cx = VW() / 2, by = editBtnY();
   if (titleBackHit(x, y) || (y >= editDoneY() - 6 && x > cx - 80 && x < cx + 80)) {
-    g_screen = Screen::Menu;
+    g_screen = Screen::List;
     settings::markDirty();
     g_dirty = true;
     return;
@@ -742,7 +828,9 @@ static void drawPrinters() {
 
 static void printersTap(int x, int y) {
   if (titleBackHit(x, y)) {
-    openMenu();
+    if (g_printersBack == Screen::Camera) goCamera();
+    else g_screen = g_printersBack;
+    g_dirty = true;
     return;
   }
   if (y >= prBtnY() - 6) {
@@ -1222,6 +1310,7 @@ static void cameraTap(int x, int y) {
   } else if (y > bot - 26 && x > CB_L + CB_R && x < rx - CB_R) {
     switchLook(+1);  // Look-Anzeige
   } else if (y >= sa.y - 6 && y < sa.y + 30 && x >= sa.x0 && x < sa.x1) {
+    g_printersBack = Screen::Camera;
     g_screen = Screen::Printers;  // Status antippen -> Drucker
     printer::startScan();
     applyLightSetting();
@@ -1278,7 +1367,7 @@ static void handleInput() {
     g_tx = x;
     g_ty = y;
     if (abs(g_tx - g_tx0) > 12 || abs(g_ty - g_ty0) > 12) g_dragging = true;
-    if (g_dragging && g_screen == Screen::Menu) {
+    if (g_dragging && g_screen == Screen::List) {
       g_menuScroll = std::max(0, std::min(menuMaxScroll(), g_menuScrollStart - (g_ty - g_ty0)));
       g_dirty = true;
     }
@@ -1293,6 +1382,7 @@ static void handleInput() {
     } else if (!g_dragging) {
       switch (g_screen) {
         case Screen::Menu: menuTap(g_tx0, g_ty0); break;
+        case Screen::List: listTap(g_tx0, g_ty0); break;
         case Screen::Edit: editTap(g_tx0, g_ty0); break;
         case Screen::Printers: printersTap(g_tx0, g_ty0); break;
         case Screen::Remote: remoteTap(g_tx0, g_ty0); break;
@@ -1416,6 +1506,7 @@ void loop() {
       lastDraw = millis();
       switch (g_screen) {
         case Screen::Menu: drawMenu(); break;
+        case Screen::List: drawList(); break;
         case Screen::Edit: drawEdit(); break;
         case Screen::Remote: drawRemote(); break;
         default: drawPrinters(); break;

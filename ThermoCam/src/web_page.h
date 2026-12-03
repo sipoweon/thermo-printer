@@ -101,7 +101,7 @@ input[type=file]{display:none}
   <button class="btn warn" data-a="off" data-q="Kamera ausschalten?">Ausschalten</button>
 </div></div>
 
-<div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Am Handy einstellen“.</span></div></div>
+<div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Handy“.</span></div></div>
 
 <script>
 const $=s=>document.querySelector(s);

@@ -67,7 +67,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **AI-Taste** im ausgeschalteten Zustand | einschalten |
 | Vorschau antippen | Bedienelemente aus-/einblenden |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
-| **☰** oben links | Menü (erster Eintrag: „Am Handy einstellen" mit QR-Code) |
+| **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
 | **− / +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−2 … +2) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
@@ -88,11 +88,11 @@ herausfinden.
 steht der Wert (z. B. `+1`) orange unter den Knöpfen. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
 „−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
-**Nochmal drucken** gibt es weiter im Menü (DRUCKER → „Letztes Bild nochmal“) und auf der
+**Nochmal drucken** gibt es weiter im Menü (Drucker → „Letztes Bild nochmal“) und auf der
 Handy-Seite.
 
 **Ausrichtung:** Standard ist „Quer links“ (Kamera gegen den Uhrzeigersinn gedreht,
-Oberkante zeigt nach links). Menü → KAMERA → **Ausrichtung** stellt „Hoch“ oder „Quer
+Oberkante zeigt nach links). Menü → Kamera → **Ausrichtung** stellt „Hoch“ oder „Quer
 rechts“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
 ja gemeinsam. Gedreht werden alle Bedienelemente, Menüs und das Antippen/Wischen. Gedruckt
 wird wie immer über die Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto.
@@ -106,10 +106,16 @@ auf die AI-Taste startet sie wieder. Das Druckbild einer langen Betätigung wird
 gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
 **Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menü →
-KAMERA → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
+Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
 
-**Menü:** große Zeilen, mit dem Finger scrollen. Werte (Helligkeit, Raster, …) öffnen
-eine eigene Seite mit großen **−** / **+**-Tasten; Schalter (An/Aus) wechseln direkt.
+**Menü:** Die Startseite zeigt sechs Karten mit dem aktuellen Stand darunter: **Handy**
+(QR-Code fürs Einstellen am Handy), **Look**, **Bild & Druck** (Belichtung, Format,
+Druckdichte, Drucktempo, Vorschub, Spiegeln, Kopfüber), **Kamera** (Ausrichtung,
+Auslöseton, Licht, Display, Kameratakt, Ausschalten), **SD-Karte** und **Drucker**
+(Testdruck, Papier vorschieben, Letztes Bild nochmal, Drucker suchen, Protokoll, Drucker
+vergessen). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
+Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **−** /
+**+**-Tasten; Schalter (An/Aus) wechseln direkt. „Zurück“ führt Seite für Seite zurück.
 
 ### Looks
 
@@ -119,13 +125,13 @@ Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Es gibt drei Looks (ab Wer
 und stellst ihn ein – die Kamera zeigt die Wirkung dabei live. Unterwegs wechselst du dann
 ohne Handy mit ‹ › zwischen den drei Looks.
 
-**Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → LOOK, dort zweimal
+**Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → Look, dort zweimal
 tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
 Looks wieder auf die Werkswerte. Der Name bleibt.
 
 ### Einstellen am Handy
 
-1. **☰** → **Am Handy einstellen** – das Display zeigt einen QR-Code.
+1. **☰** → Karte **Handy** – das Display zeigt einen QR-Code.
 2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
 3. Sobald das Handy verbunden ist, zeigt das Display einen **zweiten QR-Code** – auch den mit
    der Handy-Kamera scannen. Die Seite öffnet sich dann im normalen Browser (Safari/Chrome).
@@ -253,7 +259,7 @@ die Pakete werden gegen die Bytefolgen der Reverse-Engineering-Projekte geprüft
    anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
-3. **Menü → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
+3. **Menü → Drucker → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
    Druckdichte und Gamma einstellen.
 4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
    `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
@@ -292,7 +298,7 @@ Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
   benutzen.
 
 Die Firmware probiert beim Verbinden zuerst die harmlose V5X-Infoabfrage (`B1`) und dann die
-V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls im Menü
+V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls unter Menü → Drucker →
 „Protokoll" fest einstellen.
 
 ### Quellen
@@ -336,7 +342,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 
 - **Touch trifft daneben:** In `ThermoCam/src/config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
   Werte stammen aus Elecrows Firmware).
-- **Bild seitenverkehrt / kopfüber:** Menü → Spiegeln / Kopfüber.
+- **Bild seitenverkehrt / kopfüber:** Menü → Bild & Druck → Spiegeln / Kopfüber.
 - **Drucke zu dunkel/matschig:** Gamma erhöhen (1.3–1.6) oder Druckdichte senken.
   Zu blass: Druckdichte erhöhen.
 - **Drucker wird nicht gefunden:** Fun-Print-App beenden, Drucker aus/an, dann
@@ -344,7 +350,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **Druck bricht ab / Streifen:** Die Senderate steht in `ThermoCam/src/printer.cpp`
   (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
 - **Papier bleibt stecken / Motor rutscht durch** (dickes oder Sticker-Papier):
-  Menü → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
+  Menü → Bild & Druck → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
   Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
   Monitor (`Gedruckt (x s)`).
 - **Handy-Seite lädt nicht:** Den zweiten QR-Code scannen oder `http://192.168.4.1`
@@ -356,7 +362,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
   unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
-- **Vorschau ruckelt / hängt kurz:** Menü → KAMERA → **Kameratakt** (8 / 10 / 16 / 20 MHz,
+- **Vorschau ruckelt / hängt kurz:** Menü → Kamera → **Kameratakt** (8 / 10 / 16 / 20 MHz,
   auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
   bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
   unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
@@ -371,7 +377,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
   Flash-Modus. Kurz Reset drücken. Beim Aufwachen aus dem Tiefschlaf passiert das nicht.
-- **Kein Auslöseton:** Menü → KAMERA → **Auslöseton** an? Im seriellen Monitor darf kein
+- **Kein Auslöseton:** Menü → Kamera → **Auslöseton** an? Im seriellen Monitor darf kein
   `[sound] I2S-Start fehlgeschlagen` stehen.
 
 ## Projektstruktur
