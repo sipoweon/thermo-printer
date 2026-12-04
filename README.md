@@ -80,12 +80,15 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
 
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
-Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
+Fotos in der Warteschlange. Status und Zoom-Hinweis sind zwei gleich große Pillen, die nicht
+über die Knöpfe wachsen; passt der Text nicht (quer mit Warteschlange oder Akku), bleibt nur
+der farbige Punkt. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
 
 **Zoom 2x:** Gedruckt wird die Bildmitte, halb so breit und halb so hoch, auf Druckgröße
 vergrößert. Das Bild ist dadurch etwas weicher; nach dem Rastern fällt das auf dem
 Thermopapier wenig auf. Unter dem Druckerstatus steht „2x tippen“; ist der Zoom an, steht
-dort orange „Zoom 2x“ – auch im Vollbild. Nach dem Einschalten ist der Zoom immer aus.
+dort orange „Zoom 2x“. Im Vollbild (Bedienelemente ausgeblendet) gibt es keinen Hinweis –
+den Zoom sieht man am Bild. Nach dem Einschalten ist der Zoom immer aus.
 Der Touch wird mehrmals pro Sucherbild abgefragt, damit der kurze Abstand zwischen zwei
 Tipps nicht verloren geht.
 
@@ -117,7 +120,13 @@ weicher als Vollbild.
 
 **Druckdichte (1–5):** wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt
 schwarz. Mehr Hitze gibt tieferes Schwarz, feine Grautöne (Raster) laufen dann aber eher zu.
-Bei blassem Papier eine Stufe rauf, bei matschigen Drucken eine runter. Auf dem Gerät und am
+Bei blassem Papier eine Stufe rauf, bei matschigen Drucken eine runter. Welche Stufe zum
+eingelegten Papier passt, zeigt der Testdruck.
+
+Technisch: V5G-Drucker wie der MX06 regeln die Hitze über den Befehl `F2` (1–200); die
+Fun-Print-App schickt für Fotos 150 / 180 / 200. ThermoCam schickt für Dichte 1–5 die Werte
+120 / 150 / 180 / 190 / 200 (3 = wie die App), dazu wie bisher `A4` und `AF`. Ohne `F2`
+änderte die Dichte beim MX06 nichts sichtbar. Auf dem Gerät und am
 Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
 Format).
 
@@ -320,15 +329,15 @@ Reverse-Engineering-Projekte geprüft:
    anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
-3. **Menü → Drucker → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
-   Druckdichte und Gamma einstellen. Darunter folgen fünf Streifen mit **Druckdichte 1 bis 5**
-   (Graustufen, Vollschwarz, Haarlinien, kleine Schrift), die eingestellte ist markiert. So
-   sieht man, wie das eingelegte Papier auf die Hitze reagiert: Die richtige Dichte ist die
-   niedrigste, bei der das Schwarz satt ist, ohne dass die dunklen Stufen und die Linien
-   zulaufen. Die Streifen benutzen das Raster des aktiven Looks, aber eine neutrale
-   Tonkurve. Jeder Streifen ist ein eigener Druckauftrag (die Hitze wird pro Auftrag
-   gesetzt); die Kamera schiebt sie nach, sobald in der Warteschlange Platz ist. Der
-   Testdruck ersetzt nicht das „letzte Bild“.
+3. **Menü → Drucker → Testdruck.** Fünf schmale Streifen mit **Druckdichte 1 bis 5**
+   direkt untereinander (je ca. 9 mm: Graustufen, Vollschwarz, Haarlinien, kleine Schrift),
+   die eingestellte Dichte ist markiert. So sieht man, wie das eingelegte Papier auf die
+   Hitze reagiert: Die richtige Dichte ist die niedrigste, bei der das Schwarz satt ist,
+   ohne dass die dunklen Stufen und die Linien zulaufen. Die Streifen sind immer mit Stucki
+   und neutraler Tonkurve gerastert, unabhängig vom Look. Jeder Streifen ist ein eigener
+   Druckauftrag (die Hitze wird pro Auftrag gesetzt), ohne Vorschub dazwischen; die Kamera
+   schiebt sie nach, sobald in der Warteschlange Platz ist. Der Testdruck ersetzt nicht das
+   „letzte Bild“.
 4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
    `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
 

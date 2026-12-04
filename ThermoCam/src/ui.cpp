@@ -306,84 +306,65 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   return true;
 }
 
-// Testdruck: erst das Testbild mit der eingestellten Druckdichte, dann fünf Streifen mit
-// Dichte 1 bis 5. Daran sieht man, wie das eingelegte Papier auf die Hitze reagiert.
-// Die Hitze wird pro Druckauftrag eingestellt, deshalb ist jeder Streifen ein eigener
-// Auftrag (ohne Vorschub dazwischen). Die Warteschlange fasst nur JOB_QUEUE_LEN Aufträge;
-// was nicht hineinpasst, wartet hier und wird von loop() nachgeschoben.
-static constexpr int TEST_STRIPS = 5;
+// Testdruck: fünf schmale Streifen mit Druckdichte 1 bis 5 direkt untereinander. Daran sieht
+// man, wie das eingelegte Papier auf die Hitze reagiert. Die Hitze wird pro Druckauftrag
+// eingestellt, deshalb ist jeder Streifen ein eigener Auftrag, ohne Vorschub dazwischen. Die
+// Warteschlange fasst nur JOB_QUEUE_LEN Aufträge; der Rest wartet hier und loop() schiebt nach.
+static constexpr int TEST_STRIPS = 5, STRIP_H = 72;
 static printer::Job* g_testPending[TEST_STRIPS];
 static int g_testPendingN = 0, g_testPendingNext = 0;
 
 static void feedTestStrips() {
   while (g_testPendingNext < g_testPendingN && printer::queueFree() > 0) {
-    printer::Job* j = g_testPending[g_testPendingNext];
-    if (!printer::submit(j)) break;
+    if (!printer::submit(g_testPending[g_testPendingNext])) break;
     g_testPending[g_testPendingNext++] = nullptr;
   }
   if (g_testPendingNext >= g_testPendingN) g_testPendingN = g_testPendingNext = 0;
 }
 
-// Sprite -> Druckauftrag. Gerastert wird schon hier: Ein Testdruck soll das
-// "letzte Bild" nicht ersetzen (vorgerasterte Aufträge behält der Drucker nicht).
-static printer::Job* spriteJob(LGFX_Sprite& spr, const img::ProcParams& proc) {
-  const int W = spr.width(), H = spr.height();
-  uint8_t* gray = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
-  if (!gray) return nullptr;
-  memcpy(gray, spr.getBuffer(), (size_t)W * H);
-  if (!img::process(gray, W, H, proc)) {
-    free(gray);
-    return nullptr;
+static void freeJobs(printer::Job** jobs, int n) {
+  for (int i = 0; i < n; ++i) {
+    if (!jobs[i]) continue;
+    free(jobs[i]->gray);
+    delete jobs[i];
+    jobs[i] = nullptr;
   }
-  printer::Job* j = newJob(gray, W, H);
-  j->proc = proc;
-  j->preDithered = true;
-  return j;
 }
 
-static bool makeGraySprite(LGFX_Sprite& spr, int w, int h) {
-  spr.setPsram(true);
-  spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
-  if (!spr.createSprite(w, h)) return false;
-  spr.fillScreen(TFT_WHITE);
-  spr.setTextColor(TFT_BLACK);
-  spr.setTextDatum(lgfx::textdatum_t::top_left);
-  return true;
-}
-
-// Ein Streifen mit fester Dichte: Beschriftung, 8 Graustufen, Vollschwarz, feine Linien
+// Ein Streifen mit fester Dichte: Beschriftung, 8 Graustufen, Vollschwarz, Haarlinien, Schrift
 static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
   static const char* const kName[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
   const int W = spr.width();
   char line[48];
+  spr.setTextDatum(lgfx::textdatum_t::top_left);
   spr.setFont(&lgfx::fonts::efontJA_16_b);
   snprintf(line, sizeof line, "Dichte %d", d);
-  spr.drawString(line, 8, 6);
+  spr.drawString(line, 4, 1);
   spr.setFont(&lgfx::fonts::efontJA_16);
-  spr.drawString(kName[d - 1], 92, 6);
+  spr.drawString(kName[d - 1], 88, 1);
   if (current) {  // eingestellte Dichte markieren
-    spr.setTextDatum(lgfx::textdatum_t::top_right);
-    spr.fillRoundRect(W - 112, 3, 106, 22, 11, TFT_BLACK);
+    spr.fillRoundRect(W - 104, 0, 104, 18, 9, TFT_BLACK);
     spr.setTextColor(TFT_WHITE);
-    spr.drawString("eingestellt", W - 16, 6);
+    spr.setTextDatum(lgfx::textdatum_t::top_center);
+    spr.drawString("eingestellt", W - 52, 1);
     spr.setTextColor(TFT_BLACK);
     spr.setTextDatum(lgfx::textdatum_t::top_left);
   }
   // Stufen 0..100 %
   for (int i = 0; i < 8; ++i) {
     const uint8_t g = (uint8_t)(255 - i * 255 / 7);
-    spr.fillRect(i * 48, 30, 48, 36, spr.color888(g, g, g));
+    spr.fillRect(i * 48, 20, 48, 24, spr.color888(g, g, g));
   }
-  spr.drawRect(0, 30, W, 36, TFT_BLACK);
-  // unten: Vollschwarz | waagrechte Haarlinien | senkrechte Haarlinien | Schrift
-  spr.fillRect(0, 70, 96, 30, TFT_BLACK);
-  for (int y = 70; y < 100; y += 3) spr.drawFastHLine(100, y, 92, TFT_BLACK);
-  for (int x = 196; x < 288; x += 3) spr.drawFastVLine(x, 70, 30, TFT_BLACK);
+  spr.drawRect(0, 20, W, 24, TFT_BLACK);
+  // Vollschwarz | waagrechte Haarlinien | senkrechte Haarlinien | kleine Schrift
+  spr.fillRect(0, 47, 96, 20, TFT_BLACK);
+  for (int y = 47; y < 67; y += 3) spr.drawFastHLine(100, y, 92, TFT_BLACK);
+  for (int x = 196; x < 288; x += 3) spr.drawFastVLine(x, 47, 20, TFT_BLACK);
   spr.setFont(&lgfx::fonts::efontJA_12);
-  spr.drawString("Schrift 123", 296, 72);
-  spr.drawString("abc ÄÖÜ ß", 296, 86);
+  spr.drawString("Schrift 123", 296, 47);
+  spr.drawString("abc ÄÖÜ ß", 296, 57);
   // Trennlinie zum nächsten Streifen (gepunktet)
-  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, spr.height() - 2, 3, TFT_BLACK);
+  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, STRIP_H - 1, 3, TFT_BLACK);
 }
 
 static void testPrint() {
@@ -391,96 +372,52 @@ static void testPrint() {
     toast("Testdruck läuft noch");
     return;
   }
-  const int W = cfg::PRINT_WIDTH, H = 446;
   const Settings& s = settings::get();
-  img::ProcParams proc = settings::procParams(s, 0, 255);
+  // Die Streifen zeigen das Papier, nicht den Look: neutrale Tonkurve und immer Stucki
+  // (gibt alle 8 Stufen wieder; Atkinson würde die hellste und dunkelste verschlucken)
+  img::ProcParams proc;
+  proc.tone.gamma10 = 10;
   proc.tone.autoLevel = false;
-  proc.tone.exposure = 0;  // Belichtung gilt nur für Fotos
   proc.sharpen = 0;
-  // Die Streifen zeigen das Papier, nicht den Look: neutrale Tonkurve, nur das Raster des Looks
-  img::ProcParams neutral = proc;
-  neutral.tone = img::ToneParams();
-  neutral.tone.gamma10 = 10;
-  neutral.tone.autoLevel = false;
+  proc.dither = img::Dither::Stucki;
 
-  LGFX_Sprite spr(&lcd);
-  if (!makeGraySprite(spr, W, H)) {
-    toast("Kein Speicher");
-    return;
-  }
-  spr.setFont(&lgfx::fonts::efontJA_24_b);
-  spr.drawString("ThermoCam", 8, 6);
-  spr.setFont(&lgfx::fonts::efontJA_16);
-  const printer::Status st = printer::status();
-  char line[64];
-  snprintf(line, sizeof line, "%s  (%s)", st.name, tp::familyName(st.family));
-  spr.drawString(line, 8, 40);
-  snprintf(line, sizeof line, "%s  Dichte %d  Tempo %s", settings::look(s).name, s.density,
-           settings::speedName(s.speed));
-  spr.drawString(line, 8, 62);
-  // Graukeil
-  for (int x = 0; x < W; ++x) {
-    const uint8_t g = (uint8_t)(x * 255 / (W - 1));
-    spr.drawFastVLine(x, 92, 60, spr.color888(g, g, g));
-  }
-  // Stufen 0..100 %
-  for (int i = 0; i < 8; ++i) {
-    const uint8_t g = (uint8_t)(i * 255 / 7);
-    spr.fillRect(i * 48, 160, 48, 48, spr.color888(g, g, g));
-  }
-  // Linien und Kreise
-  for (int i = 0; i < 12; ++i) spr.drawFastHLine(0, 220 + i * 3, W, TFT_BLACK);
-  for (int r = 10; r < 90; r += 8) spr.drawCircle(W / 2, 330, r, TFT_BLACK);
-  spr.drawRect(0, 0, W, H, TFT_BLACK);
-  spr.setFont(&lgfx::fonts::efontJA_16_b);
-  spr.setTextDatum(lgfx::textdatum_t::bottom_center);
-  spr.drawString("Druckdichte 1 bis 5:", W / 2, H - 6);
-  printer::Job* first = spriteJob(spr, proc);
-  spr.deleteSprite();
-  if (!first) {
-    toast("Kein Speicher");
-    return;
-  }
-  first->feedRows = 0;
-
-  // Streifen mit Dichte 1..5
-  int n = 0;
+  printer::Job* jobs[TEST_STRIPS] = {};
   for (int d = 1; d <= TEST_STRIPS; ++d) {
-    LGFX_Sprite st5(&lcd);
-    printer::Job* j = nullptr;
-    if (makeGraySprite(st5, W, 104)) {
-      drawDensityStrip(st5, d, d == s.density);
-      j = spriteJob(st5, neutral);
-      st5.deleteSprite();
+    LGFX_Sprite spr(&lcd);
+    spr.setPsram(true);
+    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
+    uint8_t* gray = nullptr;
+    if (spr.createSprite(cfg::PRINT_WIDTH, STRIP_H)) {
+      spr.fillScreen(TFT_WHITE);
+      spr.setTextColor(TFT_BLACK);
+      drawDensityStrip(spr, d, d == s.density);
+      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * STRIP_H, MALLOC_CAP_SPIRAM);
+      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * STRIP_H);
+      spr.deleteSprite();
     }
-    if (!j) break;
+    // Schon hier rastern: Ein Testdruck soll das "letzte Bild" nicht ersetzen
+    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, STRIP_H, proc)) {
+      free(gray);
+      freeJobs(jobs, TEST_STRIPS);
+      toast("Kein Speicher");
+      return;
+    }
+    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, STRIP_H);
+    j->proc = proc;
+    j->preDithered = true;
     j->density = (uint8_t)d;
-    j->feedRows = d == TEST_STRIPS ? s.feedRows : 0;
-    g_testPending[n++] = j;
+    const bool last = d == TEST_STRIPS;
+    j->feedRows = last ? s.feedRows : 0;
+    j->joinNext = !last;
+    jobs[d - 1] = j;
   }
-  if (n < TEST_STRIPS) {  // lieber gar nicht als halb
-    for (int i = 0; i < n; ++i) {
-      free(g_testPending[i]->gray);
-      delete g_testPending[i];
-      g_testPending[i] = nullptr;
-    }
-    free(first->gray);
-    delete first;
-    toast("Kein Speicher");
-    return;
-  }
-  if (!printer::submit(first)) {
-    for (int i = 0; i < n; ++i) {
-      free(g_testPending[i]->gray);
-      delete g_testPending[i];
-      g_testPending[i] = nullptr;
-    }
-    free(first->gray);
-    delete first;
+  if (!printer::submit(jobs[0])) {
+    freeJobs(jobs, TEST_STRIPS);
     toast("Warteschlange voll!");
     return;
   }
-  g_testPendingN = n;
+  for (int i = 1; i < TEST_STRIPS; ++i) g_testPending[i - 1] = jobs[i];
+  g_testPendingN = TEST_STRIPS - 1;
   g_testPendingNext = 0;
   feedTestStrips();
   toast("Testdruck gesendet");
@@ -1230,13 +1167,19 @@ struct StatusArea {
 };
 static StatusArea statusArea() {
   if (landscape()) return {CB_L + CB_R + 8, evX0() - 8, 8, true};
-  return {24, 124, CB_TOP + CB_R + 8, false};
+  return {24, 140, CB_TOP + CB_R + 8, false};
 }
-// Zoom-Hinweis direkt unter dem Druckerstatus (Pille wie der Status, antippen = Zoom)
-static constexpr int ZOOM_H = 22;
+// Druckerstatus und Zoom-Hinweis darunter: zwei gleich große Pillen in fester Größe, damit
+// sie bei langem Text (Verbinde, Warteschlange, Akku) nicht über die Knöpfe wachsen.
+static constexpr int HEAD_H = 22, HEAD_W = 112;
+static int headPillW() { return std::min(HEAD_W, statusArea().x1 - statusArea().x0); }
+static int headPillX() {
+  const StatusArea a = statusArea();
+  return a.center ? (a.x0 + a.x1 - headPillW()) / 2 : a.x0;
+}
 static StatusArea zoomArea() {
   StatusArea a = statusArea();
-  a.y += 24 + 6;
+  a.y += HEAD_H + 6;
   return a;
 }
 
@@ -1262,7 +1205,7 @@ static void batteryIcon(int x, int cy, const printer::Status& st) {
   if (fill > 0) canvas.fillRect(x + 2, y + 2, std::max(1, fill), 5, col);
 }
 
-static void zoomHint(bool controls);
+static void zoomHint();
 
 static void drawControls() {
   const printer::Status st = printer::status();
@@ -1308,19 +1251,20 @@ static void drawControls() {
   const bool bat = st.state == printer::State::Ready && hasBattery(st);
   const int bw = bat ? BAT_W + 8 : 0;
   const StatusArea sa = statusArea();
-  const int sw = std::min(sa.x1 - sa.x0, (int)canvas.textWidth(txt) + 26 + qw + bw);
-  const int sx = sa.center ? (sa.x0 + sa.x1 - sw) / 2 : sa.x0;
-  const int sy = sa.y, cy = sy + 12;
-  pill(sx, sy, sw, 24, C_BAR);
+  const int sw = headPillW(), sx = headPillX();
+  const int sy = sa.y, cy = sy + HEAD_H / 2;
+  pill(sx, sy, sw, HEAD_H, C_BAR);
   canvas.fillCircle(sx + 12, cy, 4, dot);
-  canvas.setClipRect(sx + 20, sy, sw - 24 - qw - bw, 24);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-  canvas.setTextColor(C_TEXT);
-  canvas.drawString(txt, sx + 21, cy);
-  canvas.clearClipRect();
+  // Passt der Text nicht (Querformat mit Warteschlange/Akku), bleibt nur der farbige Punkt
+  if ((int)canvas.textWidth(txt) <= sw - 24 - qw - bw) {
+    canvas.setTextDatum(lgfx::textdatum_t::middle_left);
+    canvas.setTextColor(C_TEXT);
+    canvas.drawString(txt, sx + 21, cy);
+  }
   if (bat) batteryIcon(sx + sw - 8 - qw - BAT_W, cy, st);
   if (qw) {
     canvas.fillCircle(sx + sw - 14, cy, 8, C_BLUE);
+    canvas.setTextColor(C_TEXT);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
     canvas.drawString(String(std::min<int>(st.queued, 9)).c_str(), sx + sw - 14, cy);
   }
@@ -1343,7 +1287,7 @@ static void drawControls() {
   canvas.drawString(settings::look(s).name, VW() / 2, bot + 7);
   canvas.clearClipRect();
 
-  zoomHint(true);
+  zoomHint();
 }
 
 // Lupe, 12 x 12 Pixel um (cx, cy)
@@ -1355,23 +1299,13 @@ static void magnifier(int cx, int cy, uint16_t c) {
 }
 
 // Zoom-Pille in der Kopfzeile: aus = "2x tippen" (Hinweis), an = "Zoom 2x" (orange).
-// Mit ausgeblendeten Bedienelementen erscheint sie nur, solange gezoomt ist.
-static int zoomPillW() {
-  canvas.setFont(F_SMALL);
-  const StatusArea a = zoomArea();
-  return std::min(a.x1 - a.x0, (int)canvas.textWidth(S().zoom ? "Zoom 2x" : "2x tippen") + 34);
-}
-static int zoomPillX() {
-  const StatusArea a = zoomArea();
-  return a.center ? (a.x0 + a.x1 - zoomPillW()) / 2 : a.x0;
-}
-static void zoomHint(bool controls) {
+// Nur mit eingeblendeten Bedienelementen; im Vollbild sieht man den Zoom am Bild.
+static void zoomHint() {
   const bool on = S().zoom;
-  if (!on && !controls) return;
   const StatusArea a = zoomArea();
-  const int w = zoomPillW(), x = zoomPillX(), cy = a.y + ZOOM_H / 2;
-  pill(x, a.y, w, ZOOM_H, C_BAR);
-  if (on) canvas.drawRoundRect(x, a.y, w, ZOOM_H, ZOOM_H / 2, C_ACCENT);
+  const int w = headPillW(), x = headPillX(), cy = a.y + HEAD_H / 2;
+  pill(x, a.y, w, HEAD_H, C_BAR);
+  if (on) canvas.drawRoundRect(x, a.y, w, HEAD_H, HEAD_H / 2, C_ACCENT);
   magnifier(x + 14, cy, on ? C_ACCENT : C_DIM);
   canvas.setFont(F_SMALL);
   canvas.setTextDatum(lgfx::textdatum_t::middle_left);
@@ -1565,8 +1499,8 @@ static void cameraTap(int x, int y, uint32_t downAt = millis()) {
     changeExposure(-1);
   } else if (hitCircle(x, y, evPlusX(), CB_TOP, EV_HIT)) {
     changeExposure(+1);
-  } else if (y >= za.y - 4 && y < za.y + ZOOM_H + 6 && x >= zoomPillX() - 6 &&
-             x < zoomPillX() + zoomPillW() + 6) {
+  } else if (y >= za.y - 4 && y < za.y + HEAD_H + 6 && x >= headPillX() - 6 &&
+             x < headPillX() + headPillW() + 6) {
     toggleZoom();  // Zoom-Pille
   } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
@@ -1574,7 +1508,8 @@ static void cameraTap(int x, int y, uint32_t downAt = millis()) {
     switchLook(+1);
   } else if (y > bot - 26 && x > CB_L + CB_R && x < rx - CB_R) {
     switchLook(+1);  // Look-Anzeige
-  } else if (y >= sa.y - 6 && y < sa.y + 30 && x >= sa.x0 && x < sa.x1) {
+  } else if (y >= sa.y - 6 && y < sa.y + HEAD_H + 2 && x >= headPillX() - 6 &&
+             x < headPillX() + headPillW() + 6) {
     g_printersBack = Screen::Camera;
     g_screen = Screen::Printers;  // Status antippen -> Drucker
     printer::startScan();
@@ -1761,7 +1696,6 @@ void loop() {
 
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
     if (g_controls) drawControls();
-    else zoomHint(false);  // Vollbild: nur "Zoom 2x", solange gezoomt ist
     drawToast();
     drawPowerHold();
     t0 = micros();

@@ -31,6 +31,7 @@ struct Job {
   uint8_t feedRows = 80;    // leere Zeilen am Ende
   uint8_t speed = 22;       // V5G-Motortempo (BD), größer = langsamer
   bool preDithered = false; // gray enthält bereits 0/1
+  bool joinNext = false;    // nächster Auftrag schließt direkt an: kein Papiervorschub am Ende
 };
 
 void begin();

@@ -491,11 +491,21 @@ static uint16_t energyFor(uint8_t density) {
   return kEnergy[std::min<int>(std::max<int>(density, 1), 5) - 1];
 }
 
+// Druckdichte-Befehl F2 (1..200). Die Fun-Print-App schickt ihn bei MX05/MX06/MX10 & Co.
+// (Fotos: 150 / 180 / 200), und nur darauf reagiert die Heizung dieser Drucker sichtbar –
+// AF (Energie) und A4 (Schwärzung) allein änderten beim MX06 nichts. 3 = wie die App.
+static int f2For(uint8_t density) {
+  static const uint8_t kF2[5] = {120, 150, 180, 190, 200};
+  return kF2[std::min<int>(std::max<int>(density, 1), 5) - 1];
+}
+
 static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
+  p.density = f2For(j.density);
   p.blackening = j.density;
   p.energy = energyFor(j.density);
   p.speed = j.speed;
+  if (j.joinNext) p.paperPackets = 0;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
   // Kurz auf Statusmeldungen (Papier leer etc.) warten
