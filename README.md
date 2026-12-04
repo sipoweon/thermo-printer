@@ -35,8 +35,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
-- **2×-Zoom** direkt am Sensor: Die Bildmitte wird in voller Sensorauflösung gelesen, nicht
-  hochgerechnet – so scharf wie ohne Zoom.
+- **2×-Zoom** mit dem Knopf links oder durch doppeltes Tippen aufs Bild.
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
@@ -77,6 +76,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
 | **− ☀ +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
 | **1x / 2x** links | Zoom umschalten (auch: Menü → Bild & Druck, Handy-Seite) |
+| Doppelt aufs Bild tippen | Zoom umschalten |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
@@ -84,11 +84,14 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
 
-**Zoom 2x:** Der Sensor (GC2145) hat 1600 × 1200 Pixel. Ohne Zoom liest die Kamera die Mitte
-1280 × 960 und verkleinert sie auf 640 × 480. Mit Zoom liest sie nur die Mitte 640 × 480,
-dafür ohne Verkleinerung. Das Bild wird also nicht hochgerechnet und ist so scharf wie
-ohne Zoom (eher etwas schärfer, bei wenig Licht etwas mehr Rauschen). Umgestellt wird direkt
-am Sensor, deshalb kann beim Umschalten ein Bild kurz zucken.
+**Zoom 2x:** Gedruckt wird die Bildmitte, halb so breit und halb so hoch, auf Druckgröße
+vergrößert. Das Bild ist dadurch etwas weicher; nach dem Rastern fällt das auf dem
+Thermopapier wenig auf. Ist der Zoom an, steht im Vollbild ein kleines „2x“ links. Nach dem
+Einschalten ist der Zoom immer aus.
+
+Den Zoom direkt am Sensor einzustellen (Mitte 640 × 480 ohne Verkleinerung, das wäre
+schärfer) wurde ausprobiert und wieder entfernt: Der Sensor lieferte dann die Bilder so
+schnell, dass fast nur noch unvollständige Bilder ankamen und der Sucher stehen blieb.
 
 **Akku des Druckers:** Neben dem Druckernamen erscheint ein Batteriesymbol. Drucker der
 V5X-Familie (z. B. MXW01) melden den Füllstand in Prozent, das Symbol zeigt ihn an. Die

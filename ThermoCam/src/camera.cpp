@@ -108,31 +108,7 @@ bool begin(uint8_t mhz) {
     if (s->set_gain_ctrl) s->set_gain_ctrl(s, 1);
     if (s->set_aec2) s->set_aec2(s, 1);
   }
-  setZoom(settings::get().zoom);
   return true;
-}
-
-// Zoom über das Sensorfenster des GC2145 (1600x1200). Der Treiber liest für VGA die Mitte
-// 1280x960 und halbiert sie (Register 0x99 = 0x22). Für 2x lesen wir stattdessen die Mitte
-// 640x480 ohne Verkleinerung: echte Sensorpixel, nichts wird hochgerechnet. Die Werte
-// entsprechen set_framesize() im Treiber (gc2145.c, SUBSAMPLE_MODE).
-bool setZoom(bool on) {
-  sensor_t* s = esp_camera_sensor_get();
-  if (!s || !s->set_reg || s->id.PID != GC2145_PID) return false;
-  const uint16_t winW = on ? 640 : 1280, winH = on ? 480 : 960;
-  const uint16_t row = (1200 - winH) / 2, col = (1600 - winW) / 2;
-  const uint8_t regs[][2] = {
-      {0xfe, 0x00},  // Registerseite 0
-      {0x09, (uint8_t)(row >> 8)},  {0x0a, (uint8_t)row},
-      {0x0b, (uint8_t)(col >> 8)},  {0x0c, (uint8_t)col},
-      {0x0d, (uint8_t)((winH + 8) >> 8)},  {0x0e, (uint8_t)(winH + 8)},
-      {0x0f, (uint8_t)((winW + 16) >> 8)}, {0x10, (uint8_t)(winW + 16)},
-      {0x99, on ? (uint8_t)0x11 : (uint8_t)0x22},  // Verkleinerung 1/1 bzw. 1/2
-  };
-  bool ok = true;
-  for (const auto& r : regs) ok &= s->set_reg(s, r[0], 0xff, r[1]) >= 0;
-  for (int reg = 0x9b; reg <= 0xa2; ++reg) ok &= s->set_reg(s, reg, 0xff, 0x00) >= 0;
-  return ok;
 }
 
 bool restart(uint8_t mhz) {
@@ -157,7 +133,7 @@ void printSize(Format f, int& w, int& h) {
   }
 }
 
-img::Rect cropFor(Format f, int fw, int fh) {
+img::Rect cropFor(Format f, int fw, int fh, bool zoom) {
   // Bildzeilen (fh) laufen entlang des Papiers, Bildspalten über die Druckbreite
   int w;
   switch (f) {
@@ -167,7 +143,12 @@ img::Rect cropFor(Format f, int fw, int fh) {
     default: w = fh * cfg::LCD_W / cfg::LCD_H; break;
   }
   if (w > fw) w = fw;
-  return {(fw - w) / 2, 0, w, fh};
+  // Zoom 2x: mittleres Viertel, wird beim Abtasten auf Druckgröße vergrößert. Den Sensor
+  // selbst umzustellen (Fenster 640x480 ohne Verkleinerung) ging nicht: Dann kamen die Bilder
+  // so schnell, dass die Übertragung fast nur noch unvollständige Bilder lieferte.
+  const int h = zoom ? fh / 2 : fh;
+  if (zoom) w /= 2;
+  return {(fw - w) / 2, (fh - h) / 2, w, h};
 }
 
 uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
@@ -175,7 +156,7 @@ uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
   const Format fmt = s.format;
   const bool mirror = s.mirror, flip = s.flip;
   printSize(fmt, w, h);
-  const img::Rect crop = cropFor(fmt, fb->width, fb->height);
+  const img::Rect crop = cropFor(fmt, fb->width, fb->height, s.zoom);
   uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)w * h, MALLOC_CAP_SPIRAM);
   if (!out) return nullptr;
   img::sampleRgb565BE(fb->buf, fb->width, fb->height, crop, out, w, h, mirror, flip);
@@ -185,7 +166,7 @@ uint8_t* captureGray(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
 uint8_t* captureColor(const camera_fb_t* fb, const Settings& s, int& w, int& h) {
   const Format fmt = s.format;
   const bool mirror = s.mirror, flip = s.flip;
-  const img::Rect c = cropFor(fmt, fb->width, fb->height);
+  const img::Rect c = cropFor(fmt, fb->width, fb->height, s.zoom);
   w = c.w;
   h = c.h;
   uint8_t* out = (uint8_t*)heap_caps_malloc((size_t)w * h * 2, MALLOC_CAP_SPIRAM);

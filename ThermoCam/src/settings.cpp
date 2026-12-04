@@ -160,6 +160,7 @@ void load() {
     }
   }
   p.end();
+  g_settings.zoom = false;  // startet wie jede Kamera ohne Zoom
 }
 
 void save() {

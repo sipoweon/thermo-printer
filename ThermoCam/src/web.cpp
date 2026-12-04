@@ -140,7 +140,7 @@ static const char* fieldHint(const char* key) {
       {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
       {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
       {"exposure", "Wie hell die Kamera fotografiert (wie − ☀ + an der Kamera). Gilt für alle Looks."},
-      {"zoom", "2× = Bildmitte direkt vom Sensor, ohne Hochrechnen. Wie an der Kamera links."},
+      {"zoom", "2× = Bildmitte, vergrößert (etwas weicher). An der Kamera: Knopf links oder doppelt aufs Bild tippen."},
       {"format", "Vollbild = genau der Sucher. Wide = zwei Vollbilder nebeneinander, ergibt einen "
                  "langen Streifen."},
       {"orient", "Wie du die Kamera hältst. Dreht Bedienung und SD-Fotos mit."},

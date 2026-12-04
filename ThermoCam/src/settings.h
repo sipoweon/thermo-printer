@@ -60,7 +60,7 @@ struct Settings {
   Orient orient = Orient::Quer;
   bool shutterSound = true;
   uint8_t camMhz = 20;           // Kameratakt (8, 10, 16 oder 20 MHz)
-  bool zoom = false;             // 2x: Ausschnitt direkt vom Sensor (kein Hochrechnen)
+  bool zoom = false;             // 2x: mittleres Viertel des Kamerabilds (nach dem Start aus)
 };
 
 // Wählbare Kameratakte: ganzzahlige Teiler von 80 MHz (kein Taktzittern)

@@ -145,8 +145,8 @@ struct View {
   int px, py, pw, ph;      // Druckbereich auf dem Display
 };
 
-static View viewFor(Format f, int fw, int fh) {
-  const img::Rect c = cam::cropFor(f, fw, fh);
+static View viewFor(Format f, bool zoom, int fw, int fh) {
+  const img::Rect c = cam::cropFor(f, fw, fh, zoom);
   const float s = std::min((float)cfg::PREVIEW_W / c.w, (float)cfg::PREVIEW_H / c.h);
   const int ew = std::min(fw, (int)(cfg::PREVIEW_W / s));
   const int eh = std::min(fh, (int)(cfg::PREVIEW_H / s));
@@ -1061,12 +1061,6 @@ static void serviceWeb() {
     lastLight = s.light;
     applyLightSetting();
   }
-  static bool lastZoom = s.zoom;  // cam::begin() hat den Zoom schon gesetzt
-  if (s.zoom != lastZoom && g_cameraOk) {
-    lastZoom = s.zoom;
-    cam::setZoom(lastZoom);
-    cam::release(cam::grab());  // Bild aus dem Umschalten verwerfen
-  }
 }
 
 // ------------------------------------------------------- Kamera-Ansicht ----
@@ -1220,6 +1214,16 @@ static void drawControls() {
   canvas.drawString(s.zoom ? "2x" : "1x", CB_L, zoomY() + 1);
 }
 
+// Im Vollbild (Bedienelemente aus) zeigt nur ein kleines "2x", dass gezoomt ist
+static void zoomBadge() {
+  canvas.fillRoundRect(CB_L - 18, zoomY() - 11, 36, 22, 11, C_BAR);
+  canvas.drawRoundRect(CB_L - 18, zoomY() - 11, 36, 22, 11, C_ACCENT);
+  canvas.setFont(F_SMALL);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setTextColor(C_ACCENT);
+  canvas.drawString("2x", CB_L, zoomY() + 1);
+}
+
 // Taste wird gehalten: "Ausschalten" mit Fortschritt
 static void drawPowerHold() {
   if (!g_btnLast || !g_btnArmed) return;
@@ -1293,7 +1297,7 @@ static void renderCameraFrame(camera_fb_t* fb) {
     return;
   }
   const uint32_t t = micros();
-  const View v = viewFor(s.format, fb->width, fb->height);
+  const View v = viewFor(s.format, s.zoom, fb->width, fb->height);
   if (v.w < cfg::LCD_W || v.h < cfg::LCD_H) canvas.fillScreen(C_BG);  // Rand sichtbar
 
   // Tonwert mit den Auto-Levels der letzten Bilder (geglättet, kein Flackern)
@@ -1367,11 +1371,35 @@ static void shoot(camera_fb_t*& fb) {
   g_flashUntil = millis() + 90;
 }
 
+static void toggleZoom() {
+  S().zoom = !S().zoom;
+  toast(S().zoom ? "Zoom 2x" : "Zoom aus");
+}
+
+// Doppeltippen aufs Bild = Zoom. Der erste Tipp blendet die Bedienelemente schon ein/aus;
+// kommt schnell ein zweiter, wird das rückgängig gemacht und stattdessen gezoomt.
+static constexpr uint32_t DOUBLE_TAP_MS = 350;
+static uint32_t g_freeTapAt = 0;
+static bool g_freeTapControls = false;  // Zustand vor dem ersten Tipp
+
+static void freeTap() {
+  const uint32_t now = millis();
+  if (g_freeTapAt && now - g_freeTapAt < DOUBLE_TAP_MS) {
+    g_freeTapAt = 0;
+    g_controls = g_freeTapControls;
+    toggleZoom();
+    return;
+  }
+  g_freeTapAt = now;
+  g_freeTapControls = g_controls;
+  g_controls = !g_controls;  // freie Fläche: ein-/ausblenden
+}
+
 static void cameraTap(int x, int y) {
   const int rx = cbRX(), bot = cbBot();
   const StatusArea sa = statusArea();
-  if (!g_controls) {  // ausgeblendet: jeder Tipp blendet ein
-    g_controls = true;
+  if (!g_controls) {  // ausgeblendet: jeder Tipp blendet ein (zweimal schnell = Zoom)
+    freeTap();
     return;
   }
   if (hitCircle(x, y, CB_L, CB_TOP, CB_HIT)) {
@@ -1381,9 +1409,7 @@ static void cameraTap(int x, int y) {
   } else if (hitCircle(x, y, evPlusX(), CB_TOP, EV_HIT)) {
     changeExposure(+1);
   } else if (hitCircle(x, y, CB_L, zoomY(), CB_HIT)) {
-    S().zoom = !S().zoom;  // Kamera stellt serviceWeb() um
-    settings::markDirty();
-    toast(S().zoom ? "Zoom 2x" : "Zoom aus");
+    toggleZoom();
   } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
   } else if (hitCircle(x, y, rx, bot, CB_HIT)) {
@@ -1396,7 +1422,7 @@ static void cameraTap(int x, int y) {
     printer::startScan();
     applyLightSetting();
   } else {
-    g_controls = false;  // freie Fläche: ausblenden
+    freeTap();
   }
 }
 
@@ -1546,6 +1572,7 @@ void loop() {
 
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
     if (g_controls) drawControls();
+    else if (S().zoom) zoomBadge();  // Vollbild: nur der Hinweis auf den Zoom
     drawToast();
     drawPowerHold();
     t0 = micros();
