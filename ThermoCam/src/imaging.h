@@ -31,6 +31,7 @@ struct ToneParams {
   int8_t contrast = 0;    // -5..+5
   uint8_t gamma10 = 12;   // Gamma * 10 (>10 hellt Mitteltöne auf, gleicht Punktzuwachs aus)
   bool autoLevel = true;  // Histogramm strecken (lo/hi)
+  int8_t density = 0;     // Druckdichte in Software, -2..+2 (Dichte 1..5): Mitteltöne heller/dunkler
   uint8_t lo = 0, hi = 255;
 };
 

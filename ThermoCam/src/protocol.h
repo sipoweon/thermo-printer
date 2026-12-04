@@ -81,7 +81,6 @@ struct JobParams {
   int density = -1;         // optionaler F2-Befehl (1..200), -1 = aus
   int paperPackets = 1;     // Anzahl A1-"Papier"-Befehle am Ende
   uint8_t speed = 10;       // Befehl BD vor dem Bild: Motor-Schrittzeit, größer = langsamer
-  bool textMode = false;    // Befehl BE: 0 = Bild, 1 = Text
 };
 
 // Komplette Befehlsfolge eines Druckauftrags (wie die Original-App).

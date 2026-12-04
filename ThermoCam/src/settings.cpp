@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <algorithm>
 #include <Arduino.h>
 #include <Preferences.h>
 
@@ -298,6 +299,7 @@ img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi) {
   p.tone.contrast = l.contrast;
   p.tone.gamma10 = l.gamma10;
   p.tone.autoLevel = l.autoLevel;
+  p.tone.density = (int8_t)(std::max(1, std::min(5, (int)s.density)) - 3);
   p.tone.lo = lo;
   p.tone.hi = hi;
   p.sharpen = l.sharpen;

@@ -306,48 +306,15 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   return true;
 }
 
-// Testdruck: fünf schmale Streifen mit Druckdichte 1 bis 5 direkt untereinander. Daran sieht
-// man, wie das eingelegte Papier auf die Hitze reagiert. Die Hitze wird pro Druckauftrag
-// eingestellt, deshalb ist jeder Streifen ein eigener Auftrag, ohne Vorschub dazwischen. Die
-// Warteschlange fasst nur JOB_QUEUE_LEN Aufträge; der Rest wartet hier und loop() schiebt nach.
-static constexpr int TEST_STRIPS = 5, STRIP_H = 72, MAX_STRIPS = 10;
-static printer::Job* g_testPending[MAX_STRIPS];
-static int g_testPendingN = 0, g_testPendingNext = 0;
+// Testdruck: fünf schmale Streifen mit Druckdichte 1 bis 5 in einem Auftrag. Die Dichte wirkt
+// in Software (mehr/weniger Punkte in den Mitteltönen, ToneParams::density), denn der C15/MX06
+// ignoriert alle Hitze-Befehle. Oben ein schwarzer Balken: Er wärmt den Druckkopf vor – nach
+// einer Pause druckt der kalte Kopf die ersten Millimeter deutlich blasser.
+static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5;
 
-static void feedTestStrips() {
-  while (g_testPendingNext < g_testPendingN && printer::queueFree() > 0) {
-    if (!printer::submit(g_testPending[g_testPendingNext])) break;
-    g_testPending[g_testPendingNext++] = nullptr;
-  }
-  if (g_testPendingNext >= g_testPendingN) g_testPendingN = g_testPendingNext = 0;
-}
-
-static void freeJobs(printer::Job** jobs, int n) {
-  for (int i = 0; i < n; ++i) {
-    if (!jobs[i]) continue;
-    free(jobs[i]->gray);
-    delete jobs[i];
-    jobs[i] = nullptr;
-  }
-}
-
-// Erster Streifen sofort in die Warteschlange, der Rest wartet in g_testPending
-static void submitStrips(printer::Job** jobs, int n, const char* okMsg) {
-  if (!printer::submit(jobs[0])) {
-    freeJobs(jobs, n);
-    toast("Warteschlange voll!");
-    return;
-  }
-  for (int i = 1; i < n; ++i) g_testPending[i - 1] = jobs[i];
-  g_testPendingN = n - 1;
-  g_testPendingNext = 0;
-  feedTestStrips();
-  toast("%s", okMsg);
-}
-
-// Ein Streifen mit fester Dichte: Beschriftung, 8 Graustufen, Vollschwarz, Haarlinien, Schrift
+// Ein Streifen: Beschriftung, 8 Graustufen, Vollschwarz, Haarlinien, Schrift
 static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
-  static const char* const kName[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+  static const char* const kName[5] = {"sehr hell", "hell", "normal", "dunkel", "sehr dunkel"};
   const int W = spr.width();
   char line[48];
   spr.setTextDatum(lgfx::textdatum_t::top_left);
@@ -364,155 +331,69 @@ static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
     spr.setTextColor(TFT_BLACK);
     spr.setTextDatum(lgfx::textdatum_t::top_left);
   }
-  // Stufen 0..100 %
   for (int i = 0; i < 8; ++i) {
     const uint8_t g = (uint8_t)(255 - i * 255 / 7);
     spr.fillRect(i * 48, 20, 48, 24, spr.color888(g, g, g));
   }
   spr.drawRect(0, 20, W, 24, TFT_BLACK);
-  // Vollschwarz | waagrechte Haarlinien | senkrechte Haarlinien | kleine Schrift
   spr.fillRect(0, 47, 96, 20, TFT_BLACK);
   for (int y = 47; y < 67; y += 3) spr.drawFastHLine(100, y, 92, TFT_BLACK);
   for (int x = 196; x < 288; x += 3) spr.drawFastVLine(x, 47, 20, TFT_BLACK);
   spr.setFont(&lgfx::fonts::efontJA_12);
   spr.drawString("Schrift 123", 296, 47);
   spr.drawString("abc ÄÖÜ ß", 296, 57);
-  // Trennlinie zum nächsten Streifen (gepunktet)
   for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, STRIP_H - 1, 3, TFT_BLACK);
 }
 
 static void testPrint() {
-  if (g_testPendingN) {
-    toast("Testdruck läuft noch");
-    return;
-  }
   const Settings& s = settings::get();
-  // Die Streifen zeigen das Papier, nicht den Look: neutrale Tonkurve und immer Stucki
-  // (gibt alle 8 Stufen wieder; Atkinson würde die hellste und dunkelste verschlucken)
+  const int W = cfg::PRINT_WIDTH, H = TEST_HEAD_H + TEST_STRIPS * STRIP_H;
+  // Neutrale Tonkurve und immer Stucki (gibt alle 8 Stufen wieder), unabhängig vom Look:
+  // So zeigen die Streifen nur die Dichte und das Papier.
   img::ProcParams proc;
   proc.tone.gamma10 = 10;
   proc.tone.autoLevel = false;
   proc.sharpen = 0;
   proc.dither = img::Dither::Stucki;
 
-  printer::Job* jobs[TEST_STRIPS] = {};
-  for (int d = 1; d <= TEST_STRIPS; ++d) {
-    LGFX_Sprite spr(&lcd);
-    spr.setPsram(true);
-    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
-    uint8_t* gray = nullptr;
-    if (spr.createSprite(cfg::PRINT_WIDTH, STRIP_H)) {
-      spr.fillScreen(TFT_WHITE);
-      spr.setTextColor(TFT_BLACK);
-      drawDensityStrip(spr, d, d == s.density);
-      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * STRIP_H, MALLOC_CAP_SPIRAM);
-      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * STRIP_H);
-      spr.deleteSprite();
-    }
-    // Schon hier rastern: Ein Testdruck soll das "letzte Bild" nicht ersetzen
-    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, STRIP_H, proc)) {
-      free(gray);
-      freeJobs(jobs, TEST_STRIPS);
-      toast("Kein Speicher");
-      return;
-    }
-    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, STRIP_H);
-    j->proc = proc;
-    j->preDithered = true;
-    j->density = (uint8_t)d;
-    const bool last = d == TEST_STRIPS;
-    j->feedRows = last ? s.feedRows : 0;
-    j->joinNext = !last;
-    jobs[d - 1] = j;
-  }
-  submitStrips(jobs, TEST_STRIPS, "Testdruck gesendet");
-}
-
-// Hitze-Diagnose: Welcher Befehl ändert beim angeschlossenen Drucker die Schwärzung? Jeder
-// Streifen ändert gegenüber "Basis" genau eine Sache, und zwar deutlich. Sieht ein Streifen
-// heller/dunkler aus als Basis, wirkt dieser Befehl.
-struct HeatVariant {
-  const char* label;
-  int16_t f2;
-  uint16_t energy;
-  uint8_t speed;
-  bool text;
-};
-static const HeatVariant kHeat[] = {
-    {"A  Basis: F2 180, AF 10000, Tempo 22", 180, 10000, 22, false},
-    {"B  F2 50 (Dichte-Befehl niedrig)", 50, 10000, 22, false},
-    {"C  F2 aus (nicht senden)", 0, 10000, 22, false},
-    {"D  AF 3000 (wenig Energie)", 180, 3000, 22, false},
-    {"E  AF 30000 (viel Energie)", 180, 30000, 22, false},
-    {"F  Tempo 8 (schnell)", 180, 10000, 8, false},
-    {"G  Tempo 60 (langsam)", 180, 10000, 60, false},
-    {"H  Textmodus (BE 01)", 180, 10000, 22, true},
-    {"I  Basis (nochmal)", 180, 10000, 22, false},
-};
-static constexpr int HEAT_N = sizeof kHeat / sizeof kHeat[0], HEAT_H = 56;
-static_assert(HEAT_N <= MAX_STRIPS, "zu viele Streifen");
-
-static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
-  const int W = spr.width();
-  spr.setTextDatum(lgfx::textdatum_t::top_left);
-  spr.setFont(&lgfx::fonts::efontJA_16);
-  spr.drawString(v.label, 4, 1);
-  for (int i = 0; i < 8; ++i) {
-    const uint8_t g = (uint8_t)(255 - i * 255 / 7);
-    spr.fillRect(i * 36, 20, 36, 30, spr.color888(g, g, g));
-  }
-  spr.drawRect(0, 20, 288, 30, TFT_BLACK);
-  spr.fillRect(292, 20, W - 292, 30, TFT_BLACK);
-  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, HEAT_H - 1, 3, TFT_BLACK);
-}
-
-static void heatDiagnosis() {
-  if (g_testPendingN) {
-    toast("Testdruck läuft noch");
+  uint8_t* gray = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
+  LGFX_Sprite spr(&lcd);
+  spr.setPsram(true);
+  spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
+  if (!gray || !spr.createSprite(W, STRIP_H)) {
+    free(gray);
+    toast("Kein Speicher");
     return;
   }
-  if (printer::status().family == tp::Family::V5X) {
-    toast("Nur für V5G-Drucker");
+  // Kopfbalken (schwarz, Schrift weiß) – schon gerastert: 1 = schwarz
+  spr.fillScreen(TFT_BLACK);
+  spr.setTextColor(TFT_WHITE);
+  spr.setTextDatum(lgfx::textdatum_t::middle_center);
+  spr.setFont(&lgfx::fonts::efontJA_16_b);
+  spr.drawString("Testdruck Druckdichte", W / 2, TEST_HEAD_H / 2);
+  const uint8_t* src = (const uint8_t*)spr.getBuffer();
+  for (int i = 0; i < W * TEST_HEAD_H; ++i) gray[i] = src[i] < 128 ? 1 : 0;
+  // Streifen 1..5, jeder mit seiner Dichte gerastert
+  bool ok = true;
+  for (int d = 1; d <= TEST_STRIPS && ok; ++d) {
+    spr.fillScreen(TFT_WHITE);
+    spr.setTextColor(TFT_BLACK);
+    drawDensityStrip(spr, d, d == s.density);
+    uint8_t* dst = gray + (size_t)W * (TEST_HEAD_H + (d - 1) * STRIP_H);
+    memcpy(dst, spr.getBuffer(), (size_t)W * STRIP_H);
+    proc.tone.density = (int8_t)(d - 3);
+    ok = img::process(dst, W, STRIP_H, proc);
+  }
+  spr.deleteSprite();
+  if (!ok) {
+    free(gray);
+    toast("Kein Speicher");
     return;
   }
-  img::ProcParams proc;
-  proc.tone.gamma10 = 10;
-  proc.tone.autoLevel = false;
-  proc.sharpen = 0;
-  proc.dither = img::Dither::Stucki;
-  printer::Job* jobs[MAX_STRIPS] = {};
-  for (int i = 0; i < HEAT_N; ++i) {
-    LGFX_Sprite spr(&lcd);
-    spr.setPsram(true);
-    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
-    uint8_t* gray = nullptr;
-    if (spr.createSprite(cfg::PRINT_WIDTH, HEAT_H)) {
-      spr.fillScreen(TFT_WHITE);
-      spr.setTextColor(TFT_BLACK);
-      drawHeatStrip(spr, kHeat[i]);
-      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * HEAT_H, MALLOC_CAP_SPIRAM);
-      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * HEAT_H);
-      spr.deleteSprite();
-    }
-    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, HEAT_H, proc)) {
-      free(gray);
-      freeJobs(jobs, HEAT_N);
-      toast("Kein Speicher");
-      return;
-    }
-    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, HEAT_H);
-    j->proc = proc;
-    j->preDithered = true;
-    j->rawF2 = kHeat[i].f2;
-    j->rawEnergy = kHeat[i].energy;
-    j->speed = kHeat[i].speed;
-    j->textMode = kHeat[i].text;
-    const bool last = i == HEAT_N - 1;
-    j->feedRows = last ? settings::get().feedRows : 0;
-    j->joinNext = !last;
-    jobs[i] = j;
-  }
-  submitStrips(jobs, HEAT_N, "Hitze-Diagnose gesendet");
+  printer::Job* j = newJob(gray, W, H);
+  j->proc = proc;
+  j->preDithered = true;  // ersetzt nicht das "letzte Bild"
+  submitOrDrop(j, "Testdruck gesendet");
 }
 
 static void feedPaper() {
@@ -590,9 +471,9 @@ struct MenuItem {
 static const char* hintFor(const char* label) {
   const Settings& s = settings::get();
   if (!strcmp(label, "Druckdichte")) {
-    static const char* const k[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+    static const char* const k[5] = {"sehr hell", "hell", "normal", "dunkel", "sehr dunkel"};
     static char buf[48];
-    snprintf(buf, sizeof buf, "%s\nHitze des Druckkopfs (1-5)", k[std::max(1, std::min(5, (int)s.density)) - 1]);
+    snprintf(buf, sizeof buf, "%s\nGrautöne heller/dunkler", k[std::max(1, std::min(5, (int)s.density)) - 1]);
     return buf;
   }
   if (!strcmp(label, "Drucktempo"))
@@ -732,7 +613,6 @@ static void buildMenu() {
 
       header("Drucker"),
       action("Testdruck", [](int) { testPrint(); }),
-      action("Hitze-Diagnose", [](int) { heatDiagnosis(); }),
       action("Papier vorschieben", [](int) { feedPaper(); }),
       action("Letztes Bild drucken", [](int) { printer::reprintLast(); toast("Letztes Bild"); }),
       action("Drucker suchen", [](int) {
@@ -1757,7 +1637,6 @@ void loop() {
   }
   handleInput();
   serviceWeb();
-  feedTestStrips();  // Dichte-Streifen des Testdrucks nachschieben
 
   if (g_screen == Screen::Camera) {
     uint32_t t0 = micros();

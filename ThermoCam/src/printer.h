@@ -31,11 +31,6 @@ struct Job {
   uint8_t feedRows = 80;    // leere Zeilen am Ende
   uint8_t speed = 22;       // V5G-Motortempo (BD), größer = langsamer
   bool preDithered = false; // gray enthält bereits 0/1
-  bool joinNext = false;    // nächster Auftrag schließt direkt an: kein Papiervorschub am Ende
-  // Nur für die Hitze-Diagnose (V5G): feste Rohwerte statt der Werte aus density
-  int16_t rawF2 = -1;       // F2 1..200, 0 = nicht senden, -1 = aus density
-  uint16_t rawEnergy = 0;   // AF, 0 = aus density
-  bool textMode = false;    // BE 01 statt 00
 };
 
 void begin();

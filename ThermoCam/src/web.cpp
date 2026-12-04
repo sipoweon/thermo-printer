@@ -135,8 +135,9 @@ static const Field kFields[] = {
 // Erklärung unter einer Einstellung (nur, wo der Name allein nicht reicht)
 static const char* fieldHint(const char* key) {
   static const char* const k[][2] = {
-      {"density", "Wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt schwarz. "
-                  "Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu."},
+      {"density", "Wie dunkel die Grautöne gedruckt werden: 1 = sehr hell, 3 = normal, 5 = dunkel. "
+                  "Weiß und Schwarz bleiben gleich. Für blasses (dickes) Papier höher stellen. "
+                  "Der Testdruck zeigt alle fünf Stufen."},
       {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
       {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
       {"exposure", "Wie hell die Kamera fotografiert (wie − ☀ + an der Kamera). Gilt für alle Looks."},

@@ -29,7 +29,9 @@ void buildLut(const ToneParams& t, uint8_t lut[256]) {
   if (hi - lo < 16) hi = lo + 16;
   const float c = 1.0f + 0.12f * t.contrast;
   const float b = 0.05f * t.brightness;
-  const float gexp = 10.0f / (float)(t.gamma10 ? t.gamma10 : 10);
+  // Druckdichte: Exponent 1.19^d (d = -2..+2). Reines Weiß und Schwarz bleiben, Mitteltöne
+  // werden heller bzw. dunkler gerastert (Dichte 5: 50 % Grau -> 37 %, Dichte 1: -> 62 %).
+  const float gexp = 10.0f / (float)(t.gamma10 ? t.gamma10 : 10) * powf(1.19f, (float)t.density);
   // Belichtung: Licht mal 2^(Blenden). Bei Gamma 2.2 der Kamera ist das im Tonwert
   // ein Faktor 2^(Blenden / 2.2) – Lichter laufen bei "+" aus, Schatten saufen bei "-" ab.
   const float ev = t.exposure ? exp2f(t.exposure / 2.2f) : 1.0f;
