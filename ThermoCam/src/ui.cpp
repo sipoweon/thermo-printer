@@ -1075,7 +1075,6 @@ static constexpr int CB_L = 46, CB_TOP = 40;
 static constexpr int CB_HIT = 32;  // großzügige Touch-Fläche
 static int cbRX() { return VW() - 46; }
 static int cbBot() { return VH() - 40; }
-static int zoomY() { return (CB_TOP + cbBot()) / 2 + (VW() > VH() ? 0 : 10); }  // hochkant unter dem Status
 static bool landscape() { return VW() > VH(); }
 
 // Belichtung: eine Kapsel [− ☀ +], damit − / + nicht nach Zoom aussehen
@@ -1104,6 +1103,13 @@ static StatusArea statusArea() {
   if (landscape()) return {CB_L + CB_R + 8, evX0() - 8, 8, true};
   return {24, 124, CB_TOP + CB_R + 8, false};
 }
+// Zoom-Hinweis direkt unter dem Druckerstatus (Pille wie der Status, antippen = Zoom)
+static constexpr int ZOOM_H = 22;
+static StatusArea zoomArea() {
+  StatusArea a = statusArea();
+  a.y += 24 + 6;
+  return a;
+}
 
 static void changeExposure(int d) {
   clampAdd(S().exposure, d, EV_MIN, EV_MAX);
@@ -1126,6 +1132,8 @@ static void batteryIcon(int x, int cy, const printer::Status& st) {
   else if (st.batteryLow) fill = 2;
   if (fill > 0) canvas.fillRect(x + 2, y + 2, std::max(1, fill), 5, col);
 }
+
+static void zoomHint(bool controls);
 
 static void drawControls() {
   const printer::Status st = printer::status();
@@ -1206,22 +1214,40 @@ static void drawControls() {
   canvas.drawString(settings::look(s).name, VW() / 2, bot + 7);
   canvas.clearClipRect();
 
-  // links in der Mitte: Zoom 1x / 2x
-  roundButton(CB_L, zoomY(), CB_R);
-  if (s.zoom) canvas.drawCircle(CB_L, zoomY(), CB_R, C_ACCENT);
-  canvas.setFont(F_MED);
-  canvas.setTextColor(s.zoom ? C_ACCENT : C_TEXT);
-  canvas.drawString(s.zoom ? "2x" : "1x", CB_L, zoomY() + 1);
+  zoomHint(true);
 }
 
-// Im Vollbild (Bedienelemente aus) zeigt nur ein kleines "2x", dass gezoomt ist
-static void zoomBadge() {
-  canvas.fillRoundRect(CB_L - 18, zoomY() - 11, 36, 22, 11, C_BAR);
-  canvas.drawRoundRect(CB_L - 18, zoomY() - 11, 36, 22, 11, C_ACCENT);
+// Lupe, 12 x 12 Pixel um (cx, cy)
+static void magnifier(int cx, int cy, uint16_t c) {
+  canvas.drawCircle(cx - 2, cy - 2, 4, c);
+  canvas.drawCircle(cx - 2, cy - 2, 3, c);
+  canvas.drawLine(cx + 1, cy + 2, cx + 4, cy + 5, c);
+  canvas.drawLine(cx + 2, cy + 1, cx + 5, cy + 4, c);
+}
+
+// Zoom-Pille in der Kopfzeile: aus = "2x tippen" (Hinweis), an = "Zoom 2x" (orange).
+// Mit ausgeblendeten Bedienelementen erscheint sie nur, solange gezoomt ist.
+static int zoomPillW() {
   canvas.setFont(F_SMALL);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-  canvas.setTextColor(C_ACCENT);
-  canvas.drawString("2x", CB_L, zoomY() + 1);
+  const StatusArea a = zoomArea();
+  return std::min(a.x1 - a.x0, (int)canvas.textWidth(S().zoom ? "Zoom 2x" : "2x tippen") + 34);
+}
+static int zoomPillX() {
+  const StatusArea a = zoomArea();
+  return a.center ? (a.x0 + a.x1 - zoomPillW()) / 2 : a.x0;
+}
+static void zoomHint(bool controls) {
+  const bool on = S().zoom;
+  if (!on && !controls) return;
+  const StatusArea a = zoomArea();
+  const int w = zoomPillW(), x = zoomPillX(), cy = a.y + ZOOM_H / 2;
+  pill(x, a.y, w, ZOOM_H, C_BAR);
+  if (on) canvas.drawRoundRect(x, a.y, w, ZOOM_H, ZOOM_H / 2, C_ACCENT);
+  magnifier(x + 14, cy, on ? C_ACCENT : C_DIM);
+  canvas.setFont(F_SMALL);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_left);
+  canvas.setTextColor(on ? C_ACCENT : C_DIM);
+  canvas.drawString(on ? "Zoom 2x" : "2x tippen", x + 25, cy);
 }
 
 // Taste wird gehalten: "Ausschalten" mit Fortschritt
@@ -1378,28 +1404,30 @@ static void toggleZoom() {
 
 // Doppeltippen aufs Bild = Zoom. Der erste Tipp blendet die Bedienelemente schon ein/aus;
 // kommt schnell ein zweiter, wird das rückgängig gemacht und stattdessen gezoomt.
-static constexpr uint32_t DOUBLE_TAP_MS = 350;
+// Gemessen wird zwischen dem Aufsetzen der Finger (nicht der Auswertung, die erst nach dem
+// Sucherbild kommt).
+static constexpr uint32_t DOUBLE_TAP_MS = 400;
 static uint32_t g_freeTapAt = 0;
 static bool g_freeTapControls = false;  // Zustand vor dem ersten Tipp
 
-static void freeTap() {
-  const uint32_t now = millis();
-  if (g_freeTapAt && now - g_freeTapAt < DOUBLE_TAP_MS) {
+static void freeTap(uint32_t downAt) {
+  if (g_freeTapAt && downAt - g_freeTapAt < DOUBLE_TAP_MS) {
     g_freeTapAt = 0;
     g_controls = g_freeTapControls;
     toggleZoom();
     return;
   }
-  g_freeTapAt = now;
+  g_freeTapAt = downAt ? downAt : 1;
   g_freeTapControls = g_controls;
   g_controls = !g_controls;  // freie Fläche: ein-/ausblenden
 }
 
-static void cameraTap(int x, int y) {
+static void cameraTap(int x, int y, uint32_t downAt = millis()) {
   const int rx = cbRX(), bot = cbBot();
   const StatusArea sa = statusArea();
+  const StatusArea za = zoomArea();
   if (!g_controls) {  // ausgeblendet: jeder Tipp blendet ein (zweimal schnell = Zoom)
-    freeTap();
+    freeTap(downAt);
     return;
   }
   if (hitCircle(x, y, CB_L, CB_TOP, CB_HIT)) {
@@ -1408,8 +1436,9 @@ static void cameraTap(int x, int y) {
     changeExposure(-1);
   } else if (hitCircle(x, y, evPlusX(), CB_TOP, EV_HIT)) {
     changeExposure(+1);
-  } else if (hitCircle(x, y, CB_L, zoomY(), CB_HIT)) {
-    toggleZoom();
+  } else if (y >= za.y - 4 && y < za.y + ZOOM_H + 6 && x >= zoomPillX() - 6 &&
+             x < zoomPillX() + zoomPillW() + 6) {
+    toggleZoom();  // Zoom-Pille
   } else if (hitCircle(x, y, CB_L, bot, CB_HIT)) {
     switchLook(-1);
   } else if (hitCircle(x, y, rx, bot, CB_HIT)) {
@@ -1422,7 +1451,7 @@ static void cameraTap(int x, int y) {
     printer::startScan();
     applyLightSetting();
   } else {
-    freeTap();
+    freeTap(downAt);
   }
 }
 
@@ -1436,6 +1465,70 @@ static void cameraSwipe(int dx, int dy) {
 }
 
 // ------------------------------------------------------------ Eingaben ----
+// Der Touch wird mehrmals pro Sucherbild abgefragt (sampleTouch), sonst ginge bei 5–10
+// Bildern pro Sekunde die kurze Pause zwischen zwei Tipps verloren. Fertige Tipps und
+// Wischer landen in einer kleinen Warteschlange und werden erst in handleInput()
+// ausgeführt (nicht mitten im Zeichnen des Sucherbilds).
+struct TouchEvent {
+  bool swipe;
+  int x, y, dx, dy;
+  uint32_t downAt;  // wann der Finger aufgesetzt hat
+};
+static TouchEvent g_touchEv[4];
+static int g_touchEvN = 0;
+static uint32_t g_touchDownAt = 0;
+
+static void sampleTouch() {
+  int x, y;
+  const bool down = board::readTouch(x, y);
+  if (down) toView(x, y);  // ab hier alles in Koordinaten der (gedrehten) Ansicht
+  if (down && !g_touchDown) {
+    g_touchDown = true;
+    g_dragging = false;
+    g_tx0 = g_tx = x;
+    g_ty0 = g_ty = y;
+    g_touchDownAt = millis();
+    g_menuScrollStart = g_menuScroll;
+  } else if (down) {
+    g_tx = x;
+    g_ty = y;
+    if (abs(g_tx - g_tx0) > 12 || abs(g_ty - g_ty0) > 12) g_dragging = true;
+    if (g_dragging && g_screen == Screen::List) {
+      g_menuScroll = std::max(0, std::min(menuMaxScroll(), g_menuScrollStart - (g_ty - g_ty0)));
+      g_dirty = true;
+    }
+  } else if (g_touchDown) {
+    g_touchDown = false;
+    if (g_touchEvN < 4)
+      g_touchEv[g_touchEvN++] = {g_dragging, g_tx0, g_ty0, g_tx - g_tx0, g_ty - g_ty0, g_touchDownAt};
+  }
+}
+
+static void handleTouchEvents() {
+  sampleTouch();
+  const int n = g_touchEvN;
+  g_touchEvN = 0;
+  for (int i = 0; i < n; ++i) {
+    const TouchEvent e = g_touchEv[i];
+    g_dirty = true;
+    if (g_screen == Screen::Camera) {
+      if (!e.swipe) cameraTap(e.x, e.y, e.downAt);
+      else if (abs(e.dx) > 30 || abs(e.dy) > 30) cameraSwipe(e.dx, e.dy);
+      applyLightSetting();
+    } else if (!e.swipe) {
+      switch (g_screen) {
+        case Screen::Menu: menuTap(e.x, e.y); break;
+        case Screen::List: listTap(e.x, e.y); break;
+        case Screen::Edit: editTap(e.x, e.y); break;
+        case Screen::Printers: printersTap(e.x, e.y); break;
+        case Screen::Remote: remoteTap(e.x, e.y); break;
+        default: break;
+      }
+      applyLightSetting();
+    }
+  }
+}
+
 static void handleInput() {
   // Hardware-Auslöser (GPIO0): nimmt sofort beim Drücken auf, gedruckt und gespeichert
   // wird beim Loslassen. Lange halten = ausschalten (das Foto wird dann verworfen).
@@ -1461,43 +1554,7 @@ static void handleInput() {
   }
   if (g_btnLast && g_btnArmed && millis() - g_btnDownAt >= cfg::POWER_OFF_HOLD_MS) shutdown();
 
-  int x, y;
-  const bool down = board::readTouch(x, y);
-  if (down) toView(x, y);  // ab hier alles in Koordinaten der (gedrehten) Ansicht
-  if (down && !g_touchDown) {
-    g_touchDown = true;
-    g_dragging = false;
-    g_tx0 = g_tx = x;
-    g_ty0 = g_ty = y;
-    g_menuScrollStart = g_menuScroll;
-  } else if (down) {
-    g_tx = x;
-    g_ty = y;
-    if (abs(g_tx - g_tx0) > 12 || abs(g_ty - g_ty0) > 12) g_dragging = true;
-    if (g_dragging && g_screen == Screen::List) {
-      g_menuScroll = std::max(0, std::min(menuMaxScroll(), g_menuScrollStart - (g_ty - g_ty0)));
-      g_dirty = true;
-    }
-  } else if (g_touchDown) {
-    g_touchDown = false;
-    g_dirty = true;
-    const int dx = g_tx - g_tx0, dy = g_ty - g_ty0;
-    if (g_screen == Screen::Camera) {
-      if (!g_dragging) cameraTap(g_tx0, g_ty0);
-      else if (abs(dx) > 30 || abs(dy) > 30) cameraSwipe(dx, dy);
-      applyLightSetting();
-    } else if (!g_dragging) {
-      switch (g_screen) {
-        case Screen::Menu: menuTap(g_tx0, g_ty0); break;
-        case Screen::List: listTap(g_tx0, g_ty0); break;
-        case Screen::Edit: editTap(g_tx0, g_ty0); break;
-        case Screen::Printers: printersTap(g_tx0, g_ty0); break;
-        case Screen::Remote: remoteTap(g_tx0, g_ty0); break;
-        default: break;
-      }
-      applyLightSetting();
-    }
-  }
+  handleTouchEvents();
 }
 
 // ----------------------------------------------------------- Öffentlich ----
@@ -1547,6 +1604,7 @@ void loop() {
     uint32_t t0 = micros();
     camera_fb_t* fb = g_cameraOk ? cam::grab() : nullptr;
     const uint32_t wait = micros() - t0;
+    sampleTouch();
     g_tWait += wait;
     // Der Abstand zum letzten Bild enthält die Wartezeit des *vorigen* Durchlaufs
     static uint32_t prevWait = 0;
@@ -1569,16 +1627,18 @@ void loop() {
     }
     if (!frozen) renderCameraFrame(fb);
     cam::release(fb);
+    sampleTouch();
 
     if (millis() < g_flashUntil) canvas.fillScreen(C_PAPER);
     if (g_controls) drawControls();
-    else if (S().zoom) zoomBadge();  // Vollbild: nur der Hinweis auf den Zoom
+    else zoomHint(false);  // Vollbild: nur "Zoom 2x", solange gezoomt ist
     drawToast();
     drawPowerHold();
     t0 = micros();
     pushCanvas();
     g_tPush += micros() - t0;
     ++g_tN;
+    sampleTouch();
 
     ++g_fpsFrames;
     if (millis() - g_fpsT0 > 5000) {
