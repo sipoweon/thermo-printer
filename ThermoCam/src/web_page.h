@@ -76,6 +76,7 @@ background:var(--bar);border-radius:999px;padding:5px}
 .zseg{width:236px;margin:14px auto 0}
 .fh{color:var(--dim);font-size:12.5px;margin-top:3px;line-height:1.35}
 .row>.fh{flex-basis:100%;margin-top:-4px}.row.wrap{flex-wrap:wrap}
+.row.off .lab{color:var(--dim)}.row.off .step,.row.off .seg,.row.off .sw{opacity:.35;pointer-events:none}
 #shoot{display:block;margin:26px auto 8px;width:104px;height:104px;border-radius:50%;border:5px solid var(--text);
 background:transparent;padding:6px}
 #shoot span{display:block;width:100%;height:100%;border-radius:50%;background:var(--acc);transition:transform .1s}
@@ -225,7 +226,7 @@ function build(fields){
   const sc=$('#setcards');const cards={};
   for(const f of fields){
     if(SKIP[f.k]){ctl[f.k]={f,set(){}};continue}
-    const [r,c]=row(f);c.f=f;ctl[f.k]=c;
+    const [r,c]=row(f);c.f=f;c.row=r;c.hint=r.querySelector('.fh');ctl[f.k]=c;
     if(f.g==='Looks'){$('#lookcard').append(r);continue}
     if(SPECIAL[f.k]){$(SPECIAL[f.k]).append(r);continue}
     const t=TITLE[f.g]||f.g;
@@ -244,7 +245,8 @@ const COL={Bereit:'var(--ok)',Druckt:'var(--blue)',Aus:'var(--dim)'};
 function show(s){S=s;
   if(!built){build(s.f);built=true}
   const F={};for(const f of s.f){F[f.k]=f;const c=ctl[f.k];if(!c)continue;
-    if(c.v!==f.v||c.oj!==JSON.stringify(f.o)){c.v=f.v;c.set(f.v);if(f.o&&c.opts){c.oj=JSON.stringify(f.o);c.opts(f.o)}}}
+    if(c.v!==f.v||c.oj!==JSON.stringify(f.o)){c.v=f.v;c.set(f.v);if(f.o&&c.opts){c.oj=JSON.stringify(f.o);c.opts(f.o)}}
+    if(c.row){c.row.classList.toggle('off',!!f.x);if(c.hint&&f.h&&c.hint.textContent!==f.h)c.hint.textContent=f.h}}
   // Look (wie an der Kamera)
   const pf=F.preset;if(pf){$('#lname').textContent=pf.o[pf.v];
     $('#ldots').innerHTML=pf.o.map((_,i)=>'<i class="'+(i==pf.v?'on':'')+'"></i>').join('');

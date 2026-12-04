@@ -39,6 +39,10 @@ Status status();
 // Übergibt den Auftrag. false = Warteschlange voll (Auftrag bleibt beim Aufrufer).
 bool submit(Job* job);
 int queueFree();
+
+// Lässt sich die Druckdichte einstellen? Nur V5X-Drucker setzen sie um; der C15 (MX06, V5G)
+// ignoriert alle Hitze-Befehle. Ohne Verbindung zählt die feste Protokollwahl im Menü.
+bool densityAdjustable();
 void reprintLast();
 
 // Druckerwahl

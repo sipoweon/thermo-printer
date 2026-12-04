@@ -135,8 +135,8 @@ static const Field kFields[] = {
 // Erklärung unter einer Einstellung (nur, wo der Name allein nicht reicht)
 static const char* fieldHint(const char* key) {
   static const char* const k[][2] = {
-      {"density", "Wie dunkel die Grautöne gedruckt werden: 1 = sehr hell, 3 = normal, 5 = dunkel. "
-                  "Weiß und Schwarz bleiben gleich. Für blasses (dickes) Papier höher stellen. "
+      {"density", "Wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt schwarz. "
+                  "Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu. "
                   "Der Testdruck zeigt alle fünf Stufen."},
       {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
       {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
@@ -205,7 +205,13 @@ static String stateJson() {
     jsonStr(o, f.label);
     o += ",\"g\":";
     jsonStr(o, f.group);
-    if (const char* h = fieldHint(f.key)) {
+    // Druckdichte nur bei Druckern, die sie umsetzen (V5X); sonst gesperrt ("x") mit Hinweis
+    const bool lockedDensity = !strcmp(f.key, "density") && !printer::densityAdjustable();
+    if (lockedDensity) {
+      o += ",\"x\":1,\"h\":";
+      jsonStr(o, "Dein Drucker regelt die Hitze selbst und ignoriert die Druckdichte. Einstellbar "
+                 "ist sie nur bei Druckern mit V5X-Protokoll.");
+    } else if (const char* h = fieldHint(f.key)) {
       o += ",\"h\":";
       jsonStr(o, h);
     }

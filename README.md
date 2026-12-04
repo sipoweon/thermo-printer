@@ -39,7 +39,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
-- **Letztes Bild drucken**, Testdruck (Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
+- **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
@@ -118,21 +118,23 @@ wird er über die doppelte Länge eines Vollbilds (384 × 908 Punkte, ca. 11 cm)
 er nur einen schmalen Teil des Kamerabilds (ca. 200 × 480 Pixel) und wirkt deshalb etwas
 weicher als Vollbild.
 
-**Druckdichte (1–5):** wie dunkel die Grautöne gedruckt werden. 1 = sehr hell, 3 = normal,
-5 = sehr dunkel. Reines Weiß und Schwarz bleiben gleich; dazwischen setzt das Raster mehr oder
-weniger Punkte (Exponent 1,19 je Stufe auf die Tonkurve: 50 % Grau wird bei Dichte 5 zu 37 %,
-bei Dichte 1 zu 62 %). Die Vorschau im Sucher zeigt die Wirkung. Für blasses (dickes) Papier
-höher stellen. Welche Stufe zum eingelegten Papier passt, zeigt der Testdruck.
+**Druckdichte (1–5):** wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt
+schwarz. Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu. Welche
+Stufe zum eingelegten Papier passt, zeigt der Testdruck.
 
-Warum in Software: Ein Diagnosedruck mit dem C15 (meldet sich als MX06) hat gezeigt, dass er
-keinen der Hitze-Befehle beachtet – weder `F2` (Dichte, 50 / 180 / gar nicht gesendet) noch
-`AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Motortempo (`BD` 8 / 60) oder den
-Textmodus (`BE 01`). Die Fun-Print-App schickt `F2` mit 150 / 180 / 200; ThermoCam schickt
-für Dichte 1–5 weiterhin `F2` 120 / 150 / 180 / 190 / 200 sowie `A4` und `AF` mit, falls ein
-anderer Drucker darauf reagiert. Dabei fiel außerdem auf: **Nach einer Pause druckt der
-kalte Druckkopf die ersten Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar),
-danach bleibt die Schwärzung gleich. Der Testdruck beginnt deshalb mit einem schwarzen
-Balken, der den Kopf vorwärmt.
+**Nur bei V5X-Druckern einstellbar.** Bei V5G-Druckern ist die Druckdichte gesperrt (an der
+Kamera grau mit „auto“, am Handy ausgegraut): Ein Diagnosedruck mit dem C15 (meldet sich als
+MX06) hat gezeigt, dass er keinen der Hitze-Befehle beachtet – weder `F2` (Dichte 50 / 180 /
+gar nicht gesendet) noch `AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Motortempo
+(`BD` 8 / 60) oder den Textmodus (`BE 01`). ThermoCam schickt bei V5G deshalb immer die Werte
+der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Drucker verbunden,
+zählt die Protokollwahl im Menü Drucker (nur „V5X“ schaltet die Dichte frei).
+Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker.
+
+Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
+Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
+Schwärzung gleich. Der Testdruck beginnt deshalb mit einem schwarzen Balken, der den Kopf
+vorwärmt.
 
 Auf dem Gerät und am
 Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
@@ -338,12 +340,14 @@ Reverse-Engineering-Projekte geprüft:
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
 3. **Menü → Drucker → Testdruck.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
-   darunter fünf schmale Streifen mit **Druckdichte 1 bis 5** (je ca. 9 mm: Graustufen,
-   Vollschwarz, Haarlinien, kleine Schrift), die eingestellte Dichte ist markiert. Die
-   richtige Dichte ist die, bei der die Graustufen gleichmäßig von Weiß bis Schwarz laufen:
-   Die hellen Stufen sollen noch sichtbar sein, die dunklen nicht zulaufen. Die Streifen
-   sind immer mit Stucki und neutraler Tonkurve gerastert, unabhängig vom Look. Der
-   Testdruck ersetzt nicht das „letzte Bild“.
+   darunter ein Streifen mit Graustufen, Vollschwarz, Haarlinien und kleiner Schrift
+   (ca. 9 mm), immer mit Stucki und neutraler Tonkurve gerastert, unabhängig vom Look. Bei
+   V5X-Druckern sind es fünf Streifen mit **Druckdichte 1 bis 5**, die eingestellte ist
+   markiert. Jeder Streifen ist dann ein eigener Druckauftrag (die Dichte wird pro Auftrag
+   gesetzt), ohne Vorschub dazwischen; die Kamera schiebt sie nach, sobald in der
+   Warteschlange Platz ist. Richtig ist die niedrigste Dichte, bei der das Schwarz satt ist,
+   ohne dass die dunklen Stufen und die Linien zulaufen. Der Testdruck ersetzt nicht das
+   „letzte Bild“.
 4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
    `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
 

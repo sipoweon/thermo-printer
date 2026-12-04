@@ -306,23 +306,52 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   return true;
 }
 
-// Testdruck: fünf schmale Streifen mit Druckdichte 1 bis 5 in einem Auftrag. Die Dichte wirkt
-// in Software (mehr/weniger Punkte in den Mitteltönen, ToneParams::density), denn der C15/MX06
-// ignoriert alle Hitze-Befehle. Oben ein schwarzer Balken: Er wärmt den Druckkopf vor – nach
-// einer Pause druckt der kalte Kopf die ersten Millimeter deutlich blasser.
+// Testdruck. Oben ein schwarzer Balken: Er wärmt den Druckkopf vor – nach einer Pause druckt
+// der kalte Kopf die ersten Millimeter deutlich blasser. Darunter Streifen mit Graustufen,
+// Vollschwarz, Haarlinien und Schrift, immer mit Stucki und neutraler Tonkurve (unabhängig
+// vom Look). Lässt sich die Dichte einstellen (V5X), kommen fünf Streifen mit Dichte 1 bis 5,
+// sonst einer. Die Hitze wird pro Druckauftrag gesetzt, deshalb ist dann jeder Streifen ein
+// eigener Auftrag (ohne Vorschub dazwischen). Die Warteschlange fasst nur JOB_QUEUE_LEN
+// Aufträge; der Rest wartet hier und loop() schiebt ihn nach.
 static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5;
+static printer::Job* g_testPending[TEST_STRIPS];
+static int g_testPendingN = 0, g_testPendingNext = 0;
 
-// Ein Streifen: Beschriftung, 8 Graustufen, Vollschwarz, Haarlinien, Schrift
-static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
-  static const char* const kName[5] = {"sehr hell", "hell", "normal", "dunkel", "sehr dunkel"};
+static void feedTestStrips() {
+  while (g_testPendingNext < g_testPendingN && printer::queueFree() > 0) {
+    if (!printer::submit(g_testPending[g_testPendingNext])) break;
+    g_testPending[g_testPendingNext++] = nullptr;
+  }
+  if (g_testPendingNext >= g_testPendingN) g_testPendingN = g_testPendingNext = 0;
+}
+
+static void freeJobs(printer::Job** jobs, int n) {
+  for (int i = 0; i < n; ++i) {
+    if (!jobs[i]) continue;
+    free(jobs[i]->gray);
+    delete jobs[i];
+    jobs[i] = nullptr;
+  }
+}
+
+// Ein Streifen. d = 1..5: Dichte-Stufe; d = 0: Dichte regelt der Drucker
+static void drawTestStrip(LGFX_Sprite& spr, int d, bool current) {
+  static const char* const kName[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
   const int W = spr.width();
   char line[48];
   spr.setTextDatum(lgfx::textdatum_t::top_left);
   spr.setFont(&lgfx::fonts::efontJA_16_b);
-  snprintf(line, sizeof line, "Dichte %d", d);
-  spr.drawString(line, 4, 1);
-  spr.setFont(&lgfx::fonts::efontJA_16);
-  spr.drawString(kName[d - 1], 88, 1);
+  if (d) {
+    snprintf(line, sizeof line, "Dichte %d", d);
+    spr.drawString(line, 4, 1);
+    spr.setFont(&lgfx::fonts::efontJA_16);
+    spr.drawString(kName[d - 1], 88, 1);
+  } else {
+    const printer::Status st = printer::status();
+    spr.drawString(st.name[0] ? st.name : "Drucker", 4, 1);
+    spr.setFont(&lgfx::fonts::efontJA_16);
+    spr.drawString("Dichte regelt der Drucker", 120, 1);
+  }
   if (current) {  // eingestellte Dichte markieren
     spr.fillRoundRect(W - 104, 0, 104, 18, 9, TFT_BLACK);
     spr.setTextColor(TFT_WHITE);
@@ -345,55 +374,86 @@ static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
   for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, STRIP_H - 1, 3, TFT_BLACK);
 }
 
-static void testPrint() {
-  const Settings& s = settings::get();
-  const int W = cfg::PRINT_WIDTH, H = TEST_HEAD_H + TEST_STRIPS * STRIP_H;
-  // Neutrale Tonkurve und immer Stucki (gibt alle 8 Stufen wieder), unabhängig vom Look:
-  // So zeigen die Streifen nur die Dichte und das Papier.
-  img::ProcParams proc;
-  proc.tone.gamma10 = 10;
-  proc.tone.autoLevel = false;
-  proc.sharpen = 0;
-  proc.dither = img::Dither::Stucki;
-
+// Kopfbalken (optional) + Streifen als gerasterter Auftrag; nullptr = kein Speicher
+static printer::Job* testJob(int d, bool current, bool head, const img::ProcParams& proc) {
+  const int W = cfg::PRINT_WIDTH, hh = head ? TEST_HEAD_H : 0, H = hh + STRIP_H;
   uint8_t* gray = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
   LGFX_Sprite spr(&lcd);
   spr.setPsram(true);
   spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
   if (!gray || !spr.createSprite(W, STRIP_H)) {
     free(gray);
-    toast("Kein Speicher");
-    return;
+    return nullptr;
   }
-  // Kopfbalken (schwarz, Schrift weiß) – schon gerastert: 1 = schwarz
-  spr.fillScreen(TFT_BLACK);
-  spr.setTextColor(TFT_WHITE);
-  spr.setTextDatum(lgfx::textdatum_t::middle_center);
-  spr.setFont(&lgfx::fonts::efontJA_16_b);
-  spr.drawString("Testdruck Druckdichte", W / 2, TEST_HEAD_H / 2);
-  const uint8_t* src = (const uint8_t*)spr.getBuffer();
-  for (int i = 0; i < W * TEST_HEAD_H; ++i) gray[i] = src[i] < 128 ? 1 : 0;
-  // Streifen 1..5, jeder mit seiner Dichte gerastert
-  bool ok = true;
-  for (int d = 1; d <= TEST_STRIPS && ok; ++d) {
-    spr.fillScreen(TFT_WHITE);
-    spr.setTextColor(TFT_BLACK);
-    drawDensityStrip(spr, d, d == s.density);
-    uint8_t* dst = gray + (size_t)W * (TEST_HEAD_H + (d - 1) * STRIP_H);
-    memcpy(dst, spr.getBuffer(), (size_t)W * STRIP_H);
-    proc.tone.density = (int8_t)(d - 3);
-    ok = img::process(dst, W, STRIP_H, proc);
+  if (head) {  // schwarz mit weißer Schrift, direkt als 0/1 (1 = schwarz)
+    spr.fillScreen(TFT_BLACK);
+    spr.setTextColor(TFT_WHITE);
+    spr.setTextDatum(lgfx::textdatum_t::middle_center);
+    spr.setFont(&lgfx::fonts::efontJA_16_b);
+    spr.drawString("ThermoCam Testdruck", W / 2, TEST_HEAD_H / 2);
+    const uint8_t* src = (const uint8_t*)spr.getBuffer();
+    for (int i = 0; i < W * TEST_HEAD_H; ++i) gray[i] = src[i] < 128 ? 1 : 0;
   }
+  spr.fillScreen(TFT_WHITE);
+  spr.setTextColor(TFT_BLACK);
+  drawTestStrip(spr, d, current);
+  memcpy(gray + (size_t)W * hh, spr.getBuffer(), (size_t)W * STRIP_H);
   spr.deleteSprite();
-  if (!ok) {
+  // schon hier rastern: Ein Testdruck soll das "letzte Bild" nicht ersetzen
+  if (!img::process(gray + (size_t)W * hh, W, STRIP_H, proc)) {
     free(gray);
-    toast("Kein Speicher");
-    return;
+    return nullptr;
   }
   printer::Job* j = newJob(gray, W, H);
   j->proc = proc;
-  j->preDithered = true;  // ersetzt nicht das "letzte Bild"
-  submitOrDrop(j, "Testdruck gesendet");
+  j->preDithered = true;
+  return j;
+}
+
+static void testPrint() {
+  if (g_testPendingN) {
+    toast("Testdruck läuft noch");
+    return;
+  }
+  const Settings& s = settings::get();
+  img::ProcParams proc;
+  proc.tone.gamma10 = 10;
+  proc.tone.autoLevel = false;
+  proc.sharpen = 0;
+  proc.dither = img::Dither::Stucki;
+
+  if (!printer::densityAdjustable()) {
+    printer::Job* j = testJob(0, false, true, proc);
+    if (!j) {
+      toast("Kein Speicher");
+      return;
+    }
+    submitOrDrop(j, "Testdruck gesendet");
+    return;
+  }
+  printer::Job* jobs[TEST_STRIPS] = {};
+  for (int d = 1; d <= TEST_STRIPS; ++d) {
+    printer::Job* j = testJob(d, d == s.density, d == 1, proc);
+    if (!j) {
+      freeJobs(jobs, TEST_STRIPS);
+      toast("Kein Speicher");
+      return;
+    }
+    j->density = (uint8_t)d;
+    j->feedRows = d == TEST_STRIPS ? s.feedRows : 0;
+    jobs[d - 1] = j;
+  }
+  if (!printer::submit(jobs[0])) {
+    freeJobs(jobs, TEST_STRIPS);
+    toast("Warteschlange voll!");
+    return;
+  }
+  jobs[0] = nullptr;
+  for (int i = 1; i < TEST_STRIPS; ++i) g_testPending[i - 1] = jobs[i];
+  g_testPendingN = TEST_STRIPS - 1;
+  g_testPendingNext = 0;
+  feedTestStrips();
+  toast("Testdruck gesendet");
 }
 
 static void feedPaper() {
@@ -465,15 +525,18 @@ struct MenuItem {
   std::function<String()> value;     // Value/Toggle: Anzeige
   std::function<void(int)> change;   // Value: ±1; Toggle/Action: ausführen
   bool look = false;                 // gehört zum aktuellen Look
+  std::function<bool()> enabled;     // gesperrt, wenn false (nullptr = immer frei)
+  const char* lockedMsg = nullptr;   // Hinweis beim Antippen eines gesperrten Eintrags
 };
+static bool locked(const MenuItem& it) { return it.enabled && !it.enabled(); }
 
 // Erklärung unter dem Wert im Einstellbildschirm (bis zu zwei kurze Zeilen, mit \n getrennt)
 static const char* hintFor(const char* label) {
   const Settings& s = settings::get();
   if (!strcmp(label, "Druckdichte")) {
-    static const char* const k[5] = {"sehr hell", "hell", "normal", "dunkel", "sehr dunkel"};
+    static const char* const k[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
     static char buf[48];
-    snprintf(buf, sizeof buf, "%s\nGrautöne heller/dunkler", k[std::max(1, std::min(5, (int)s.density)) - 1]);
+    snprintf(buf, sizeof buf, "%s\nHitze des Druckkopfs (1-5)", k[std::max(1, std::min(5, (int)s.density)) - 1]);
     return buf;
   }
   if (!strcmp(label, "Drucktempo"))
@@ -574,8 +637,10 @@ static void buildMenu() {
        [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
       {Kind::Value, "Format", [] { return String(settings::formatName(S().format, S().orient)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
-      {Kind::Value, "Druckdichte", [] { return String(S().density); },
-       [](int d) { clampAddU(S().density, d, 1, 5); }},
+      {Kind::Value, "Druckdichte",
+       [] { return printer::densityAdjustable() ? String(S().density) : String("auto"); },
+       [](int d) { clampAddU(S().density, d, 1, 5); }, false, [] { return printer::densityAdjustable(); },
+       "Regelt der Drucker selbst"},
       {Kind::Value, "Drucktempo", [] { return String(settings::speedName(S().speed)); },
        [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
       {Kind::Value, "Abreißrand", [] { return String(S().feedRows) + " px"; },
@@ -677,8 +742,10 @@ static String cardSub(int i) {
       r += settings::exposureText(s.exposure);
       r += " EV";
     }
-    r += " · Dichte ";
-    r += String(s.density);
+    if (printer::densityAdjustable()) {
+      r += " · Dichte ";
+      r += String(s.density);
+    }
     return r;
   }
   if (t == "Kamera") return String(settings::orientName(s.orient)) + " · " + String(s.camMhz) + " MHz";
@@ -751,11 +818,12 @@ static void drawList() {
     canvas.fillRoundRect(14, y + 3, VW() - 28, ROW_H - 6, 10, C_BAR);
     canvas.setFont(F_MED);
     canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-    canvas.setTextColor(it.kind == Kind::Action ? C_ACCENT : C_TEXT);
+    const bool off = locked(it);
+    canvas.setTextColor(off ? C_DIM : it.kind == Kind::Action ? C_ACCENT : C_TEXT);
     canvas.drawString(it.label, 26, y + ROW_H / 2);
     if (it.value) {
       canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-      canvas.setTextColor(it.kind == Kind::Toggle && it.value() == "Aus" ? C_DIM : C_ACCENT);
+      canvas.setTextColor(off || (it.kind == Kind::Toggle && it.value() == "Aus") ? C_DIM : C_ACCENT);
       canvas.drawString(it.value().c_str(), VW() - 26, y + ROW_H / 2);
     } else {
       chevron(VW() - 32, y + ROW_H / 2, +1, 5, C_DIM);
@@ -774,6 +842,11 @@ static void listTap(int x, int y) {
   const int i = c.first + (y - (TITLE_H + 4 - g_menuScroll)) / ROW_H;
   if (y < TITLE_H + 4 - g_menuScroll || i >= c.end) return;
   MenuItem& it = g_items[i];
+  if (locked(it)) {
+    if (it.lockedMsg) toast("%s", it.lockedMsg);
+    g_dirty = true;
+    return;
+  }
   switch (it.kind) {
     case Kind::Header: break;
     case Kind::Action: it.change(0); break;
@@ -1637,6 +1710,7 @@ void loop() {
   }
   handleInput();
   serviceWeb();
+  feedTestStrips();  // Dichte-Streifen des Testdrucks nachschieben
 
   if (g_screen == Screen::Camera) {
     uint32_t t0 = micros();

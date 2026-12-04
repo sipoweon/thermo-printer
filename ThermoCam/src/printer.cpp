@@ -486,25 +486,15 @@ static void autoConnect() {
 }
 
 // ------------------------------------------------------------- Drucken ----
-static uint16_t energyFor(uint8_t density) {
-  static const uint16_t kEnergy[5] = {6000, 8000, 10000, 12500, 15000};
-  return kEnergy[std::min<int>(std::max<int>(density, 1), 5) - 1];
-}
-
-// Druckdichte-Befehl F2 (1..200), wie ihn die Fun-Print-App bei MX05/MX06/MX10 & Co. schickt
-// (Fotos: 150 / 180 / 200; 3 = wie die App). Der C15 (meldet sich als MX06) ignoriert F2, AF,
-// A4, das Tempo und den Textmodus – gemessen mit einem Diagnosedruck. Deshalb wirkt die
-// Druckdichte zusätzlich in Software (ToneParams::density).
-static int f2For(uint8_t density) {
-  static const uint8_t kF2[5] = {120, 150, 180, 190, 200};
-  return kF2[std::min<int>(std::max<int>(density, 1), 5) - 1];
-}
-
+// V5G: Die Druckdichte ist gesperrt. Der C15 (meldet sich als MX06) ignoriert alle Hitze-
+// Befehle – F2 (Dichte, 50/180/aus), AF (Energie 3000/30000), A4, das Tempo (BD 8/60) und den
+// Textmodus (BE 01), gemessen mit einem Diagnosedruck. Geschickt werden deshalb immer die Werte
+// der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000.
 static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
-  p.density = f2For(j.density);
-  p.blackening = j.density;
-  p.energy = energyFor(j.density);
+  p.density = 180;
+  p.blackening = 3;
+  p.energy = 10000;
   p.speed = j.speed;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
@@ -702,6 +692,12 @@ Status status() {
   Status s = g_status;
   portEXIT_CRITICAL(&g_mux);
   return s;
+}
+
+bool densityAdjustable() {
+  const tp::Family f = status().family;
+  if (f != tp::Family::Unknown) return f == tp::Family::V5X;
+  return settings::get().protocol == ProtoChoice::V5X;
 }
 
 bool submit(Job* job) {
