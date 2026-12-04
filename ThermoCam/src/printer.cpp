@@ -506,6 +506,9 @@ static bool runV5G(const tp::Raster& r, const Job& j) {
   p.energy = energyFor(j.density);
   p.speed = j.speed;
   if (j.joinNext) p.paperPackets = 0;
+  if (j.rawF2 >= 0) p.density = j.rawF2 ? j.rawF2 : -1;
+  if (j.rawEnergy) p.energy = j.rawEnergy;
+  p.textMode = j.textMode;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
   // Kurz auf Statusmeldungen (Papier leer etc.) warten

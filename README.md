@@ -81,7 +81,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 
 Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
 Fotos in der Warteschlange. Status und Zoom-Hinweis sind zwei gleich große Pillen, die nicht
-über die Knöpfe wachsen; passt der Text nicht (quer mit Warteschlange oder Akku), bleibt nur
+über die Knöpfe wachsen (quer zusammen mittig zwischen Menüknopf und Belichtung); passt der Text nicht (quer mit Warteschlange oder Akku), bleibt nur
 der farbige Punkt. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
 
 **Zoom 2x:** Gedruckt wird die Bildmitte, halb so breit und halb so hoch, auf Druckgröße
@@ -125,8 +125,15 @@ eingelegten Papier passt, zeigt der Testdruck.
 
 Technisch: V5G-Drucker wie der MX06 regeln die Hitze über den Befehl `F2` (1–200); die
 Fun-Print-App schickt für Fotos 150 / 180 / 200. ThermoCam schickt für Dichte 1–5 die Werte
-120 / 150 / 180 / 190 / 200 (3 = wie die App), dazu wie bisher `A4` und `AF`. Ohne `F2`
-änderte die Dichte beim MX06 nichts sichtbar. Auf dem Gerät und am
+120 / 150 / 180 / 190 / 200 (3 = wie die App), dazu wie bisher `A4` und `AF`. Beim C15
+(meldet sich als MX06) sah der Testdruck trotzdem bei allen Stufen gleich aus.
+
+**Hitze-Diagnose** (Menü → Drucker): druckt neun schmale Streifen, die gegenüber „A Basis“
+jeweils genau einen Befehl deutlich ändern – `F2` niedrig bzw. gar nicht gesendet, `AF`
+3000 / 30000, Motortempo 8 / 60, Textmodus (`BE 01`) – und am Ende noch einmal die Basis
+(zeigt, ob der Druckkopf beim Drucken warm wird). Welcher Streifen heller oder dunkler ist
+als die Basis, zeigt, womit sich die Hitze bei diesem Drucker steuern lässt. Nur für
+V5G-Drucker. Auf dem Gerät und am
 Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
 Format).
 

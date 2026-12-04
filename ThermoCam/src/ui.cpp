@@ -310,8 +310,8 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
 // man, wie das eingelegte Papier auf die Hitze reagiert. Die Hitze wird pro Druckauftrag
 // eingestellt, deshalb ist jeder Streifen ein eigener Auftrag, ohne Vorschub dazwischen. Die
 // Warteschlange fasst nur JOB_QUEUE_LEN Aufträge; der Rest wartet hier und loop() schiebt nach.
-static constexpr int TEST_STRIPS = 5, STRIP_H = 72;
-static printer::Job* g_testPending[TEST_STRIPS];
+static constexpr int TEST_STRIPS = 5, STRIP_H = 72, MAX_STRIPS = 10;
+static printer::Job* g_testPending[MAX_STRIPS];
 static int g_testPendingN = 0, g_testPendingNext = 0;
 
 static void feedTestStrips() {
@@ -329,6 +329,20 @@ static void freeJobs(printer::Job** jobs, int n) {
     delete jobs[i];
     jobs[i] = nullptr;
   }
+}
+
+// Erster Streifen sofort in die Warteschlange, der Rest wartet in g_testPending
+static void submitStrips(printer::Job** jobs, int n, const char* okMsg) {
+  if (!printer::submit(jobs[0])) {
+    freeJobs(jobs, n);
+    toast("Warteschlange voll!");
+    return;
+  }
+  for (int i = 1; i < n; ++i) g_testPending[i - 1] = jobs[i];
+  g_testPendingN = n - 1;
+  g_testPendingNext = 0;
+  feedTestStrips();
+  toast("%s", okMsg);
 }
 
 // Ein Streifen mit fester Dichte: Beschriftung, 8 Graustufen, Vollschwarz, Haarlinien, Schrift
@@ -411,16 +425,94 @@ static void testPrint() {
     j->joinNext = !last;
     jobs[d - 1] = j;
   }
-  if (!printer::submit(jobs[0])) {
-    freeJobs(jobs, TEST_STRIPS);
-    toast("Warteschlange voll!");
+  submitStrips(jobs, TEST_STRIPS, "Testdruck gesendet");
+}
+
+// Hitze-Diagnose: Welcher Befehl ändert beim angeschlossenen Drucker die Schwärzung? Jeder
+// Streifen ändert gegenüber "Basis" genau eine Sache, und zwar deutlich. Sieht ein Streifen
+// heller/dunkler aus als Basis, wirkt dieser Befehl.
+struct HeatVariant {
+  const char* label;
+  int16_t f2;
+  uint16_t energy;
+  uint8_t speed;
+  bool text;
+};
+static const HeatVariant kHeat[] = {
+    {"A  Basis: F2 180, AF 10000, Tempo 22", 180, 10000, 22, false},
+    {"B  F2 50 (Dichte-Befehl niedrig)", 50, 10000, 22, false},
+    {"C  F2 aus (nicht senden)", 0, 10000, 22, false},
+    {"D  AF 3000 (wenig Energie)", 180, 3000, 22, false},
+    {"E  AF 30000 (viel Energie)", 180, 30000, 22, false},
+    {"F  Tempo 8 (schnell)", 180, 10000, 8, false},
+    {"G  Tempo 60 (langsam)", 180, 10000, 60, false},
+    {"H  Textmodus (BE 01)", 180, 10000, 22, true},
+    {"I  Basis (nochmal)", 180, 10000, 22, false},
+};
+static constexpr int HEAT_N = sizeof kHeat / sizeof kHeat[0], HEAT_H = 56;
+static_assert(HEAT_N <= MAX_STRIPS, "zu viele Streifen");
+
+static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
+  const int W = spr.width();
+  spr.setTextDatum(lgfx::textdatum_t::top_left);
+  spr.setFont(&lgfx::fonts::efontJA_16);
+  spr.drawString(v.label, 4, 1);
+  for (int i = 0; i < 8; ++i) {
+    const uint8_t g = (uint8_t)(255 - i * 255 / 7);
+    spr.fillRect(i * 36, 20, 36, 30, spr.color888(g, g, g));
+  }
+  spr.drawRect(0, 20, 288, 30, TFT_BLACK);
+  spr.fillRect(292, 20, W - 292, 30, TFT_BLACK);
+  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, HEAT_H - 1, 3, TFT_BLACK);
+}
+
+static void heatDiagnosis() {
+  if (g_testPendingN) {
+    toast("Testdruck läuft noch");
     return;
   }
-  for (int i = 1; i < TEST_STRIPS; ++i) g_testPending[i - 1] = jobs[i];
-  g_testPendingN = TEST_STRIPS - 1;
-  g_testPendingNext = 0;
-  feedTestStrips();
-  toast("Testdruck gesendet");
+  if (printer::status().family == tp::Family::V5X) {
+    toast("Nur für V5G-Drucker");
+    return;
+  }
+  img::ProcParams proc;
+  proc.tone.gamma10 = 10;
+  proc.tone.autoLevel = false;
+  proc.sharpen = 0;
+  proc.dither = img::Dither::Stucki;
+  printer::Job* jobs[MAX_STRIPS] = {};
+  for (int i = 0; i < HEAT_N; ++i) {
+    LGFX_Sprite spr(&lcd);
+    spr.setPsram(true);
+    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
+    uint8_t* gray = nullptr;
+    if (spr.createSprite(cfg::PRINT_WIDTH, HEAT_H)) {
+      spr.fillScreen(TFT_WHITE);
+      spr.setTextColor(TFT_BLACK);
+      drawHeatStrip(spr, kHeat[i]);
+      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * HEAT_H, MALLOC_CAP_SPIRAM);
+      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * HEAT_H);
+      spr.deleteSprite();
+    }
+    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, HEAT_H, proc)) {
+      free(gray);
+      freeJobs(jobs, HEAT_N);
+      toast("Kein Speicher");
+      return;
+    }
+    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, HEAT_H);
+    j->proc = proc;
+    j->preDithered = true;
+    j->rawF2 = kHeat[i].f2;
+    j->rawEnergy = kHeat[i].energy;
+    j->speed = kHeat[i].speed;
+    j->textMode = kHeat[i].text;
+    const bool last = i == HEAT_N - 1;
+    j->feedRows = last ? settings::get().feedRows : 0;
+    j->joinNext = !last;
+    jobs[i] = j;
+  }
+  submitStrips(jobs, HEAT_N, "Hitze-Diagnose gesendet");
 }
 
 static void feedPaper() {
@@ -640,6 +732,7 @@ static void buildMenu() {
 
       header("Drucker"),
       action("Testdruck", [](int) { testPrint(); }),
+      action("Hitze-Diagnose", [](int) { heatDiagnosis(); }),
       action("Papier vorschieben", [](int) { feedPaper(); }),
       action("Letztes Bild drucken", [](int) { printer::reprintLast(); toast("Letztes Bild"); }),
       action("Drucker suchen", [](int) {
@@ -1165,13 +1258,14 @@ struct StatusArea {
   int x0, x1, y;
   bool center;
 };
+static constexpr int HEAD_H = 22, HEAD_W = 112, HEAD_GAP = 6;
 static StatusArea statusArea() {
-  if (landscape()) return {CB_L + CB_R + 8, evX0() - 8, 8, true};
+  // quer: beide Pillen zusammen mittig auf Höhe von Menüknopf und Belichtung
+  if (landscape()) return {CB_L + CB_R + 8, evX0() - 8, CB_TOP - (2 * HEAD_H + HEAD_GAP) / 2, true};
   return {24, 140, CB_TOP + CB_R + 8, false};
 }
 // Druckerstatus und Zoom-Hinweis darunter: zwei gleich große Pillen in fester Größe, damit
 // sie bei langem Text (Verbinde, Warteschlange, Akku) nicht über die Knöpfe wachsen.
-static constexpr int HEAD_H = 22, HEAD_W = 112;
 static int headPillW() { return std::min(HEAD_W, statusArea().x1 - statusArea().x0); }
 static int headPillX() {
   const StatusArea a = statusArea();
@@ -1179,7 +1273,7 @@ static int headPillX() {
 }
 static StatusArea zoomArea() {
   StatusArea a = statusArea();
-  a.y += HEAD_H + 6;
+  a.y += HEAD_H + HEAD_GAP;
   return a;
 }
 
