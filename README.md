@@ -39,7 +39,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
-- **Letztes Bild drucken**, Testdruck, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
+- **Letztes Bild drucken**, Testdruck (mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
@@ -321,7 +321,14 @@ Reverse-Engineering-Projekte geprüft:
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
 3. **Menü → Drucker → Testdruck.** Der Testdruck enthält Graukeil, Stufen und Linien – damit
-   Druckdichte und Gamma einstellen.
+   Druckdichte und Gamma einstellen. Darunter folgen fünf Streifen mit **Druckdichte 1 bis 5**
+   (Graustufen, Vollschwarz, Haarlinien, kleine Schrift), die eingestellte ist markiert. So
+   sieht man, wie das eingelegte Papier auf die Hitze reagiert: Die richtige Dichte ist die
+   niedrigste, bei der das Schwarz satt ist, ohne dass die dunklen Stufen und die Linien
+   zulaufen. Die Streifen benutzen das Raster des aktiven Looks, aber eine neutrale
+   Tonkurve. Jeder Streifen ist ein eigener Druckauftrag (die Hitze wird pro Auftrag
+   gesetzt); die Kamera schiebt sie nach, sobald in der Warteschlange Platz ist. Der
+   Testdruck ersetzt nicht das „letzte Bild“.
 4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
    `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
 

@@ -306,17 +306,108 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   return true;
 }
 
-static void testPrint() {
-  const int W = cfg::PRINT_WIDTH, H = 420;
-  LGFX_Sprite spr(&lcd);
+// Testdruck: erst das Testbild mit der eingestellten Druckdichte, dann fünf Streifen mit
+// Dichte 1 bis 5. Daran sieht man, wie das eingelegte Papier auf die Hitze reagiert.
+// Die Hitze wird pro Druckauftrag eingestellt, deshalb ist jeder Streifen ein eigener
+// Auftrag (ohne Vorschub dazwischen). Die Warteschlange fasst nur JOB_QUEUE_LEN Aufträge;
+// was nicht hineinpasst, wartet hier und wird von loop() nachgeschoben.
+static constexpr int TEST_STRIPS = 5;
+static printer::Job* g_testPending[TEST_STRIPS];
+static int g_testPendingN = 0, g_testPendingNext = 0;
+
+static void feedTestStrips() {
+  while (g_testPendingNext < g_testPendingN && printer::queueFree() > 0) {
+    printer::Job* j = g_testPending[g_testPendingNext];
+    if (!printer::submit(j)) break;
+    g_testPending[g_testPendingNext++] = nullptr;
+  }
+  if (g_testPendingNext >= g_testPendingN) g_testPendingN = g_testPendingNext = 0;
+}
+
+// Sprite -> Druckauftrag. Gerastert wird schon hier: Ein Testdruck soll das
+// "letzte Bild" nicht ersetzen (vorgerasterte Aufträge behält der Drucker nicht).
+static printer::Job* spriteJob(LGFX_Sprite& spr, const img::ProcParams& proc) {
+  const int W = spr.width(), H = spr.height();
+  uint8_t* gray = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
+  if (!gray) return nullptr;
+  memcpy(gray, spr.getBuffer(), (size_t)W * H);
+  if (!img::process(gray, W, H, proc)) {
+    free(gray);
+    return nullptr;
+  }
+  printer::Job* j = newJob(gray, W, H);
+  j->proc = proc;
+  j->preDithered = true;
+  return j;
+}
+
+static bool makeGraySprite(LGFX_Sprite& spr, int w, int h) {
   spr.setPsram(true);
   spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
-  if (!spr.createSprite(W, H)) {
+  if (!spr.createSprite(w, h)) return false;
+  spr.fillScreen(TFT_WHITE);
+  spr.setTextColor(TFT_BLACK);
+  spr.setTextDatum(lgfx::textdatum_t::top_left);
+  return true;
+}
+
+// Ein Streifen mit fester Dichte: Beschriftung, 8 Graustufen, Vollschwarz, feine Linien
+static void drawDensityStrip(LGFX_Sprite& spr, int d, bool current) {
+  static const char* const kName[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+  const int W = spr.width();
+  char line[48];
+  spr.setFont(&lgfx::fonts::efontJA_16_b);
+  snprintf(line, sizeof line, "Dichte %d", d);
+  spr.drawString(line, 8, 6);
+  spr.setFont(&lgfx::fonts::efontJA_16);
+  spr.drawString(kName[d - 1], 92, 6);
+  if (current) {  // eingestellte Dichte markieren
+    spr.setTextDatum(lgfx::textdatum_t::top_right);
+    spr.fillRoundRect(W - 112, 3, 106, 22, 11, TFT_BLACK);
+    spr.setTextColor(TFT_WHITE);
+    spr.drawString("eingestellt", W - 16, 6);
+    spr.setTextColor(TFT_BLACK);
+    spr.setTextDatum(lgfx::textdatum_t::top_left);
+  }
+  // Stufen 0..100 %
+  for (int i = 0; i < 8; ++i) {
+    const uint8_t g = (uint8_t)(255 - i * 255 / 7);
+    spr.fillRect(i * 48, 30, 48, 36, spr.color888(g, g, g));
+  }
+  spr.drawRect(0, 30, W, 36, TFT_BLACK);
+  // unten: Vollschwarz | waagrechte Haarlinien | senkrechte Haarlinien | Schrift
+  spr.fillRect(0, 70, 96, 30, TFT_BLACK);
+  for (int y = 70; y < 100; y += 3) spr.drawFastHLine(100, y, 92, TFT_BLACK);
+  for (int x = 196; x < 288; x += 3) spr.drawFastVLine(x, 70, 30, TFT_BLACK);
+  spr.setFont(&lgfx::fonts::efontJA_12);
+  spr.drawString("Schrift 123", 296, 72);
+  spr.drawString("abc ÄÖÜ ß", 296, 86);
+  // Trennlinie zum nächsten Streifen (gepunktet)
+  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, spr.height() - 2, 3, TFT_BLACK);
+}
+
+static void testPrint() {
+  if (g_testPendingN) {
+    toast("Testdruck läuft noch");
+    return;
+  }
+  const int W = cfg::PRINT_WIDTH, H = 446;
+  const Settings& s = settings::get();
+  img::ProcParams proc = settings::procParams(s, 0, 255);
+  proc.tone.autoLevel = false;
+  proc.tone.exposure = 0;  // Belichtung gilt nur für Fotos
+  proc.sharpen = 0;
+  // Die Streifen zeigen das Papier, nicht den Look: neutrale Tonkurve, nur das Raster des Looks
+  img::ProcParams neutral = proc;
+  neutral.tone = img::ToneParams();
+  neutral.tone.gamma10 = 10;
+  neutral.tone.autoLevel = false;
+
+  LGFX_Sprite spr(&lcd);
+  if (!makeGraySprite(spr, W, H)) {
     toast("Kein Speicher");
     return;
   }
-  spr.fillScreen(TFT_WHITE);
-  spr.setTextColor(TFT_BLACK);
   spr.setFont(&lgfx::fonts::efontJA_24_b);
   spr.drawString("ThermoCam", 8, 6);
   spr.setFont(&lgfx::fonts::efontJA_16);
@@ -324,7 +415,6 @@ static void testPrint() {
   char line[64];
   snprintf(line, sizeof line, "%s  (%s)", st.name, tp::familyName(st.family));
   spr.drawString(line, 8, 40);
-  const Settings& s = settings::get();
   snprintf(line, sizeof line, "%s  Dichte %d  Tempo %s", settings::look(s).name, s.density,
            settings::speedName(s.speed));
   spr.drawString(line, 8, 62);
@@ -342,19 +432,58 @@ static void testPrint() {
   for (int i = 0; i < 12; ++i) spr.drawFastHLine(0, 220 + i * 3, W, TFT_BLACK);
   for (int r = 10; r < 90; r += 8) spr.drawCircle(W / 2, 330, r, TFT_BLACK);
   spr.drawRect(0, 0, W, H, TFT_BLACK);
-
-  uint8_t* gray = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
-  if (!gray) {
+  spr.setFont(&lgfx::fonts::efontJA_16_b);
+  spr.setTextDatum(lgfx::textdatum_t::bottom_center);
+  spr.drawString("Druckdichte 1 bis 5:", W / 2, H - 6);
+  printer::Job* first = spriteJob(spr, proc);
+  spr.deleteSprite();
+  if (!first) {
     toast("Kein Speicher");
     return;
   }
-  memcpy(gray, spr.getBuffer(), (size_t)W * H);
-  spr.deleteSprite();
-  printer::Job* j = newJob(gray, W, H);
-  j->proc = settings::procParams(s, 0, 255);
-  j->proc.tone.autoLevel = false;
-  j->proc.sharpen = 0;
-  submitOrDrop(j, "Testdruck gesendet");
+  first->feedRows = 0;
+
+  // Streifen mit Dichte 1..5
+  int n = 0;
+  for (int d = 1; d <= TEST_STRIPS; ++d) {
+    LGFX_Sprite st5(&lcd);
+    printer::Job* j = nullptr;
+    if (makeGraySprite(st5, W, 104)) {
+      drawDensityStrip(st5, d, d == s.density);
+      j = spriteJob(st5, neutral);
+      st5.deleteSprite();
+    }
+    if (!j) break;
+    j->density = (uint8_t)d;
+    j->feedRows = d == TEST_STRIPS ? s.feedRows : 0;
+    g_testPending[n++] = j;
+  }
+  if (n < TEST_STRIPS) {  // lieber gar nicht als halb
+    for (int i = 0; i < n; ++i) {
+      free(g_testPending[i]->gray);
+      delete g_testPending[i];
+      g_testPending[i] = nullptr;
+    }
+    free(first->gray);
+    delete first;
+    toast("Kein Speicher");
+    return;
+  }
+  if (!printer::submit(first)) {
+    for (int i = 0; i < n; ++i) {
+      free(g_testPending[i]->gray);
+      delete g_testPending[i];
+      g_testPending[i] = nullptr;
+    }
+    free(first->gray);
+    delete first;
+    toast("Warteschlange voll!");
+    return;
+  }
+  g_testPendingN = n;
+  g_testPendingNext = 0;
+  feedTestStrips();
+  toast("Testdruck gesendet");
 }
 
 static void feedPaper() {
@@ -1599,6 +1728,7 @@ void loop() {
   }
   handleInput();
   serviceWeb();
+  feedTestStrips();  // Dichte-Streifen des Testdrucks nachschieben
 
   if (g_screen == Screen::Camera) {
     uint32_t t0 = micros();
