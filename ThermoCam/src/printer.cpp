@@ -472,10 +472,11 @@ static void autoConnect() {
     if (connectTo(NimBLEAddress(std::string(s.printerAddr), s.printerAddrType), s.printerName))
       return;
   }
+  if (g_cmdShutdown) return;  // Ausschalten: nicht mehr suchen
   scan(4000);
   Found list[16];
   const int n = scanResults(list, 16);
-  for (int i = 0; i < n; ++i) {
+  for (int i = 0; i < n && !g_cmdShutdown; ++i) {
     if (!list[i].likely) continue;
     // gespeicherter Drucker hat Vorrang; ohne Speicherung den stärksten nehmen
     if (s.printerAddr[0] && strcasecmp(list[i].addr, s.printerAddr) != 0) continue;
@@ -742,9 +743,16 @@ void choose(const Found& f) {
 void forget() { g_cmdForget = true; }
 
 bool shutdown(uint32_t timeoutMs) {
-  g_cmdShutdown = true;
   const uint32_t t0 = millis();
+  g_cmdShutdown = true;
+  // Ohne Drucker hängt der Task sonst bis zu 10 s im Verbindungsversuch (6 s) und in der
+  // Suche (4 s): beides sofort abbrechen
+  if (g_client && !g_connected) g_client->cancelConnect();
+  NimBLEScan* s = NimBLEDevice::getScan();
+  if (s && s->isScanning()) s->stop();
   while (!g_down && millis() - t0 < timeoutMs) delay(20);
+  Serial.printf("[printer] Bluetooth %s (%u ms)\n", g_down ? "aus" : "lässt sich nicht abschalten",
+                (unsigned)(millis() - t0));
   return g_down;
 }
 

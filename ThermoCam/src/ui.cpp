@@ -596,7 +596,7 @@ static void shutdown() {
   web::stop();
   for (int i = 0; i < 100 && web::active(); ++i) delay(20);
   // Hängt der Funk (z. B. mitten im Druck), lieber Tiefschlaf: Wecken dann nur mit der AI-Taste
-  const bool radioOff = printer::shutdown(5000) && !web::active();
+  const bool radioOff = printer::shutdown(8000) && !web::active();
   board::powerOff(radioOff);
 }
 

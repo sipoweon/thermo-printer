@@ -108,6 +108,13 @@ den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im ser
 Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
 herausfinden.
 
+**Laden:** Über die USB-C-Buchse lädt der Akku immer, ob die Kamera an oder aus ist. Das
+macht der Ladechip allein, ohne Firmware. Eingeschaltet geht ein Teil des Stroms an die
+Kamera, das Laden dauert dann länger. Die rote Power-LED hängt an der 3,3-V-Versorgung, die
+nie abschaltet. Sie leuchtet deshalb auch ausgeschaltet und zieht dabei etwa 0,3 mA, etwa so
+viel wie der ESP32 im leichten Schlaf. Wer den Strom sparen will, lötet die LED D6 oder ihren
+Vorwiderstand R43 (5,1 kΩ) aus.
+
 **Akku der Kamera:** Die Elecrow-Platine misst ihren Akku nicht. Der Ladechip (TP4059)
 meldet „lädt“ und „voll“ nur an die zweifarbige LED auf der Platine, und die Akkuspannung
 führt an keinen ESP32-Pin. Für eine Anzeige braucht es einen kleinen Akku-Messchip
@@ -524,9 +531,12 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   GPIO44 (externer Auslöser) mindestens 1 s lang LOW war (`POWER_ON_HOLD_MS`) und dann wieder
   HIGH ist. Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
-  `[board] aus (leichter Schlaf, …)` und nach dem Einschalten `[board] mit dem Auslöser
-  eingeschaltet`. Steht stattdessen `[board] aus (Tiefschlaf, …)`, ließ sich der Funk nicht
-  abschalten, dann weckt nur die AI-Taste (Meldung `[board] mit der AI-Taste eingeschaltet`). Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
+  `[printer] Bluetooth aus (… ms)`, `[board] aus (leichter Schlaf, …)` und nach dem
+  Einschalten `[board] mit dem Auslöser eingeschaltet`. Steht stattdessen
+  `[printer] Bluetooth lässt sich nicht abschalten` und `[board] aus (Tiefschlaf, …)`, weckt
+  nur die AI-Taste (Meldung `[board] mit der AI-Taste eingeschaltet`). Ein laufender
+  Verbindungsversuch und die Druckersuche werden beim Ausschalten abgebrochen, nur ein
+  laufender Druck kann das Abschalten aufhalten. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
   Taste neu gestartet. Dann Reset drücken. Ein zweiter Start direkt nach dem Aufwachen
   (`rst:0x5 (DSLEEP)`, dann `rst:0x1 (POWERON)`) ist normal: Beim Einschalten der
   Versorgung für Display, Kamera und SD bricht die Spannung kurz ein.
