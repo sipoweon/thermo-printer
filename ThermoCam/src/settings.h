@@ -61,7 +61,7 @@ struct Settings {
   bool shutterSound = true;
   uint8_t camMhz = 20;           // Kameratakt (8, 10, 16 oder 20 MHz)
   bool zoom = false;             // 2x: mittleres Viertel des Kamerabilds (nach dem Start aus)
-  bool extShutter = false;       // Taster an der UART-Buchse (RX = GPIO44), siehe config.h
+  uint8_t reserved0 = 0;         // frei (kurz "externer Auslöser", jetzt immer an)
 };
 
 // Wählbare Kameratakte: ganzzahlige Teiler von 80 MHz (kein Taktzittern)

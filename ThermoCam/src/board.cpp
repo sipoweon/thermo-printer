@@ -1,6 +1,8 @@
 #include "board.h"
 
 #include <Arduino.h>
+
+#include <algorithm>
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
@@ -118,12 +120,15 @@ void unlockDisplay() {
   if (g_displayLock) xSemaphoreGive(g_displayLock);
 }
 
+static void gaugeDetect();
+
 bool begin() {
   if (!g_displayLock) g_displayLock = xSemaphoreCreateMutex();
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_ULP)
     Serial.println("[board] mit der AI-Taste eingeschaltet");
   rtc_gpio_deinit((gpio_num_t)cfg::PIN_SHUTTER);  // nach dem Tiefschlaf wieder normaler GPIO
   pinMode(cfg::PIN_SHUTTER, INPUT_PULLUP);
+  pinMode(cfg::PIN_SHUTTER_EXT, INPUT_PULLUP);  // löst RX vom UART, TX sendet weiter
   lgfx::i2c::init(cfg::I2C_PORT, cfg::PIN_I2C_SDA, cfg::PIN_I2C_SCL);
   delay(20);
   // Nach dem Tiefschlaf ist die geschaltete 3V3-Schiene (Display, Kamera, SD) leer. Der
@@ -152,6 +157,7 @@ bool begin() {
   awLedPin(cfg::AW_BACKLIGHT);
   setRgb(0, 0, 0);
   awPwm(cfg::AW_BACKLIGHT, 0);
+  gaugeDetect();
   return true;
 }
 
@@ -173,23 +179,44 @@ void setRgb(uint8_t r, uint8_t g, uint8_t b) {
   awPwm(cfg::AW_LED_B, b);
 }
 
-static bool g_extShutter = false;
-
-void setExtShutter(bool on) {
-  if (on == g_extShutter) return;
-  g_extShutter = on;
-  if (on) {
-    pinMode(cfg::PIN_SHUTTER_EXT, INPUT_PULLUP);  // löst RX vom UART, TX sendet weiter
-    Serial.println("[board] externer Auslöser an (UART-RX = Taste)");
-  } else {
-    Serial.setPins(cfg::PIN_SHUTTER_EXT, -1);  // wieder serieller Eingang
-    Serial.println("[board] externer Auslöser aus");
-  }
+bool shutterDown() {
+  return digitalRead(cfg::PIN_SHUTTER) == LOW || digitalRead(cfg::PIN_SHUTTER_EXT) == LOW;
 }
 
-bool shutterDown() {
-  return digitalRead(cfg::PIN_SHUTTER) == LOW ||
-         (g_extShutter && digitalRead(cfg::PIN_SHUTTER_EXT) == LOW);
+// ------------------------------------------------- Akku-Messchip MAX17048 ----
+static bool g_gauge = false;
+static Battery g_bat;
+static uint32_t g_batAt = 0;
+
+static bool gaugeRead(uint8_t reg, uint16_t& v) {
+  uint8_t r[2];
+  if (!lgfx::i2c::transactionWriteRead(cfg::I2C_PORT, cfg::GAUGE_ADDR, &reg, 1, r, 2, I2C_FREQ).has_value())
+    return false;
+  v = (uint16_t)(r[0] << 8 | r[1]);
+  return true;
+}
+
+static void gaugeDetect() {
+  uint16_t ver = 0;  // Register VERSION: MAX17048/49 melden 0x001x
+  g_gauge = gaugeRead(0x08, ver) && (ver & 0xFFF0) == 0x0010;
+  g_bat.present = g_gauge;
+  if (g_gauge) Serial.printf("[board] Akku-Messchip MAX17048 gefunden (Version 0x%04x)\n", ver);
+}
+
+Battery battery() {
+  if (!g_gauge || (g_batAt && millis() - g_batAt < 2000)) return g_bat;
+  g_batAt = millis();
+  uint16_t soc, crate;
+  if (gaugeRead(0x04, soc) && gaugeRead(0x16, crate)) {
+    // SOC: oberes Byte = %, unteres 1/256 %. CRATE: Änderung in 0,208 %/h, mit Vorzeichen.
+    g_bat.percent = std::min(100, (int)((soc + 128) >> 8));
+    const int rate = (int16_t)crate;
+    // Laden: deutlich steigend (> 2 %/h), Ende mit etwas Abstand (< 0,6 %/h), damit die
+    // Anzeige beim Voll-Werden nicht flackert
+    if (rate > 10) g_bat.charging = true;
+    else if (rate < 3) g_bat.charging = false;
+  }
+  return g_bat;
 }
 
 bool readTouch(int& x, int& y) {
@@ -251,7 +278,7 @@ static bool armUlpWake() {
   return true;
 }
 
-// Aus mit externem Auslöser: GPIO44 ist kein RTC-Pin und kann nicht aus dem Tiefschlaf
+// Aus: GPIO44 (externer Auslöser) ist kein RTC-Pin und kann nicht aus dem Tiefschlaf
 // wecken. Deshalb leichter Schlaf, aus dem jede der beiden Tasten weckt. Wie beim ULP zählt
 // erst ein Druck von POWER_ON_HOLD_MS, gestartet wird nach dem Loslassen (GPIO0 ist der
 // Boot-Pin). Braucht mehr Strom als der Tiefschlaf (der ESP32-S3 allein ~0,25 mA).
@@ -275,7 +302,7 @@ static bool armUlpWake() {
   }
 }
 
-void powerOff() {
+void powerOff(bool lightSleep) {
   setBacklight(0);
   setLight(false);
   setRgb(0, 0, 0);
@@ -284,7 +311,7 @@ void powerOff() {
   // Erst loslassen, sonst zählt der ULP das Halten zum Ausschalten als neuen Druck
   while (shutterDown()) delay(10);
   delay(50);  // Prellen abwarten
-  if (g_extShutter) lightSleepOff();
+  if (lightSleep) lightSleepOff();
   if (armUlpWake()) {
     Serial.println("[board] aus (Tiefschlaf, AI-Taste 1 s halten und loslassen weckt)");
   } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)

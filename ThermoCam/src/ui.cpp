@@ -591,15 +591,13 @@ static void openMenu() {
 static void shutdown() {
   dropShot(g_pending);
   settings::save();
-  if (S().extShutter) {
-    // Leichter Schlaf (externer Auslöser): vorher WLAN und Bluetooth aus
-    board::setBacklight(0);
-    web::stop();
-    for (int i = 0; i < 100 && web::active(); ++i) delay(20);
-    // Hängt der Funk (z. B. mitten im Druck), lieber Tiefschlaf: Wecken dann nur mit der AI-Taste
-    if (!printer::shutdown(5000) || web::active()) board::setExtShutter(false);
-  }
-  board::powerOff();
+  // Leichter Schlaf (damit auch der externe Auslöser weckt): vorher WLAN und Bluetooth aus
+  board::setBacklight(0);
+  web::stop();
+  for (int i = 0; i < 100 && web::active(); ++i) delay(20);
+  // Hängt der Funk (z. B. mitten im Druck), lieber Tiefschlaf: Wecken dann nur mit der AI-Taste
+  const bool radioOff = printer::shutdown(5000) && !web::active();
+  board::powerOff(radioOff);
 }
 
 static MenuItem header(const char* t) { return {Kind::Header, t, nullptr, nullptr}; }
@@ -662,8 +660,6 @@ static void buildMenu() {
        [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
       {Kind::Toggle, "Auslöseton", [] { return onOff(S().shutterSound); },
        [](int) { S().shutterSound = !S().shutterSound; }},
-      {Kind::Toggle, "Externer Auslöser", [] { return onOff(S().extShutter); },
-       [](int) { S().extShutter = !S().extShutter; }},
       {Kind::Value, "Licht", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
       {Kind::Value, "Display-Helligkeit", [] { return String(S().lcdLevel); },
@@ -1248,18 +1244,40 @@ static void changeExposure(int d) {
 // Taste lange halten = ausschalten
 static constexpr uint32_t HOLD_HINT_MS = 600;  // ab hier Hinweis; das Foto wird verworfen
 
-// Akku des Druckers: Füllstand (wenn bekannt), rot bei "Akku schwach". 16 x 9 Pixel.
+// Akku-Symbol, 16 x 9 Pixel: Füllstand (wenn bekannt), rot wenn schwach, grün mit Blitz
+// beim Laden. Drucker: V5X meldet Prozent, V5G nur "Akku schwach".
 static constexpr int BAT_W = 16;
 static bool hasBattery(const printer::Status& st) { return st.battery >= 0 || st.batteryLow; }
-static void batteryIcon(int x, int cy, const printer::Status& st) {
-  const uint16_t col = st.batteryLow ? C_ERR : C_TEXT;
+static void batteryIcon(int x, int cy, int percent, bool low, bool charging) {
+  const uint16_t col = charging ? C_OK : low ? C_ERR : C_TEXT;
   const int y = cy - 4;
   canvas.drawRect(x, y, BAT_W - 2, 9, col);
   canvas.fillRect(x + BAT_W - 2, y + 3, 2, 3, col);
   int fill = 0;
-  if (st.battery >= 0) fill = (BAT_W - 6) * std::min(100, st.battery) / 100;
-  else if (st.batteryLow) fill = 2;
+  if (percent >= 0) fill = std::max(percent > 0 ? 1 : 0, (BAT_W - 6) * std::min(100, percent) / 100);
+  else if (low) fill = 2;
   if (fill > 0) canvas.fillRect(x + 2, y + 2, std::max(1, fill), 5, col);
+  if (charging) {  // Blitz, dunkel umrandet, damit er auf jedem Füllstand lesbar bleibt
+    const int bx = x + 6;
+    for (int dx = -1; dx <= 1; ++dx) {
+      canvas.fillTriangle(bx + 2 + dx, y - 1, bx - 2 + dx, y + 5, bx + 1 + dx, y + 4, C_BAR);
+      canvas.fillTriangle(bx + 1 + dx, y + 3, bx + 4 + dx, y + 3, bx - 1 + dx, y + 10, C_BAR);
+    }
+    canvas.fillTriangle(bx + 2, y, bx - 1, y + 5, bx + 1, y + 4, C_ACCENT);
+    canvas.fillTriangle(bx + 1, y + 4, bx + 3, y + 4, bx, y + 9, C_ACCENT);
+  }
+}
+static void batteryIcon(int x, int cy, const printer::Status& st) {
+  batteryIcon(x, cy, st.battery, st.batteryLow, false);
+}
+// Kamera-Akku: kleines Kamera-Symbol davor, damit er nicht mit dem Drucker-Akku verwechselt wird
+static constexpr int CAM_BAT_W = 13 + BAT_W;
+static void batteryIcon(int x, int cy, const board::Battery& b) {
+  const uint16_t col = C_DIM;
+  canvas.fillRect(x + 3, cy - 4, 4, 2, col);         // Sucher-Buckel
+  canvas.fillRoundRect(x, cy - 3, 10, 7, 1, col);    // Gehäuse
+  canvas.fillCircle(x + 5, cy, 2, C_BAR);            // Objektiv
+  batteryIcon(x + 13, cy, b.percent, b.percent >= 0 && b.percent < 15, b.charging);
 }
 
 static void zoomHint();
@@ -1357,17 +1375,24 @@ static void magnifier(int cx, int cy, uint16_t c) {
 
 // Zoom-Pille in der Kopfzeile: aus = "2x tippen" (Hinweis), an = "Zoom 2x" (orange).
 // Nur mit eingeblendeten Bedienelementen; im Vollbild sieht man den Zoom am Bild.
+// Zweite Pille: Zoom und rechts der Akku der Kamera (nur mit Akku-Messchip)
 static void zoomHint() {
   const bool on = S().zoom;
   const StatusArea a = zoomArea();
   const int w = headPillW(), x = headPillX(), cy = a.y + HEAD_H / 2;
+  const board::Battery b = board::battery();
+  const int bw = b.present ? CAM_BAT_W + 8 : 0;
   pill(x, a.y, w, HEAD_H, C_BAR);
   if (on) canvas.drawRoundRect(x, a.y, w, HEAD_H, HEAD_H / 2, C_ACCENT);
   magnifier(x + 14, cy, on ? C_ACCENT : C_DIM);
   canvas.setFont(F_SMALL);
-  canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-  canvas.setTextColor(on ? C_ACCENT : C_DIM);
-  canvas.drawString(on ? "Zoom 2x" : "2x tippen", x + 25, cy);
+  const char* txt = on ? "Zoom 2x" : "2x tippen";
+  if ((int)canvas.textWidth(txt) <= w - 25 - 6 - bw) {  // sonst nur die Lupe
+    canvas.setTextDatum(lgfx::textdatum_t::middle_left);
+    canvas.setTextColor(on ? C_ACCENT : C_DIM);
+    canvas.drawString(txt, x + 25, cy);
+  }
+  if (b.present) batteryIcon(x + w - 8 - CAM_BAT_W, cy, b);
 }
 
 // Taste wird gehalten: "Ausschalten" mit Fortschritt
@@ -1654,7 +1679,6 @@ static void handleInput() {
   // Hardware-Auslöser (GPIO0, optional GPIO44 an der UART-Buchse): nimmt sofort beim Drücken
   // auf, gedruckt und gespeichert wird beim Loslassen. Lange halten = ausschalten (das Foto
   // wird dann verworfen).
-  board::setExtShutter(S().extShutter);
   const bool btn = board::shutterDown();
   if (btn != g_btnLast && millis() - g_btnChange > 40) {
     g_btnChange = millis();
@@ -1708,7 +1732,6 @@ void begin(bool cameraOk) {
   buildMenu();
   // Taste beim Start gedrückt (= Einschalten aus dem Tiefschlaf): erst nach dem
   // Loslassen wieder als Auslöser werten
-  board::setExtShutter(S().extShutter);
   g_btnLast = board::shutterDown();
   g_btnArmed = !g_btnLast;
   g_btnChange = millis();

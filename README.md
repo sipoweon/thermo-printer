@@ -40,6 +40,8 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
+- **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
+  mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
 - **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
@@ -71,7 +73,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
 | **AI-Taste** 2 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
 | **AI-Taste** im ausgeschalteten Zustand | einschalten |
-| **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, siehe „Externer Auslöser“ |
+| **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, auch zum Einschalten, siehe „Externer Auslöser“ |
 | Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
@@ -105,6 +107,32 @@ klassischen V5G-Drucker (GB01, MX06 …) melden laut den bekannten Protokollbesc
 den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im seriellen
 Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
 herausfinden.
+
+**Akku der Kamera:** Die Elecrow-Platine misst ihren Akku nicht. Der Ladechip (TP4059)
+meldet „lädt“ und „voll“ nur an die zweifarbige LED auf der Platine, und die Akkuspannung
+führt an keinen ESP32-Pin. Für eine Anzeige braucht es einen kleinen Akku-Messchip
+**MAX17048** (oder MAX17049), z. B. das Breakout von Adafruit (Produkt 5580). Die Firmware
+findet ihn beim Start selbst (I2C-Adresse 0x36). Dann zeigt die zweite Pille unter dem
+Druckerstatus rechts ein Kamera-Symbol mit Batterie:
+
+- **Füllstand:** in fünf Stufen im Symbol, rot unter 15 %.
+- **Laden:** grün mit gelbem Blitz, solange der Akku messbar voller wird (über etwa 2 % pro
+  Stunde). Ist er voll, verschwindet der Blitz.
+- **Platz:** Hochkant wie quer entfällt dafür der Text „2x tippen“, die Lupe bleibt.
+
+Anschluss (die Pads P1–P4 sind 1,5 mm groß und liegen am Platinenrand):
+
+| Messchip | Kamera |
+|---|---|
+| GND | P2 (Masse) |
+| VIN (Versorgung der I2C-Pegel) | P1 (3,3 V) |
+| SDA | P3 (GPIO16) |
+| SCL | P4 (GPIO15) |
+| Akku + / − | parallel zum Akku: die beiden Akku-Leitungen anzapfen oder den Akku über den Chip anschließen |
+
+Wichtig: Die I2C-Leitungen des Moduls dürfen nur auf 3,3 V hochgezogen sein. Bei Modulen, die
+SDA/SCL auf die Akkuspannung (bis 4,2 V) ziehen, deren Pull-up-Widerstände entfernen. Beim
+Adafruit-Modul geht das über VIN, das deshalb an 3,3 V gehört.
 
 **Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
 leuchtet die Sonne orange und der Wert (z. B. `+1`) steht darunter. Sie wirkt wie eine
@@ -151,10 +179,10 @@ Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem klei
 Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
-loslassen bricht ab. Danach ist das Display aus und die Kamera im Tiefschlaf. Zum
-Einschalten die AI-Taste **1 s halten und loslassen**: Die Kamera startet beim Loslassen,
-ein kurzer Druck (z. B. in der Tasche) reicht nicht. Den Druck erkennt der stromsparende
-ULP-Coprozessor. GPIO0 ist der Boot-Pin, wäre er beim Neustart
+loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
+Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **1 s halten und
+loslassen**: Die Kamera startet beim Loslassen neu, ein kurzer Druck (z. B. in der Tasche)
+reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
 noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
 Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
@@ -169,15 +197,16 @@ Durchsteckmontage):
 | Pin 3 | RX → Pegelwandler → GPIO44 | Kontakt 2 |
 | Pin 4 | TX | **nicht anschließen** |
 
-Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Danach im Menü
-(Kamera) oder am Handy **Externer Auslöser** einschalten. Der Taster wirkt dann genau wie die
-AI-Taste: auslösen, 2 s halten = aus, 1 s halten und loslassen = an.
+Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Einstellen
+muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 2 s halten = aus, 1 s
+halten und loslassen = an.
 
-- **Ausgeschaltet braucht die Kamera mehr Strom.** GPIO44 kann den ESP32 nicht aus dem
-  Tiefschlaf wecken. Mit externem Auslöser ist „aus“ deshalb ein leichter Schlaf
-  (WLAN und Bluetooth aus), der ESP32 allein zieht dabei etwa 0,25 mA. Hängt beim Ausschalten
-  der Funk (etwa mitten im Druck), fällt die Kamera in den Tiefschlaf zurück. Dann weckt nur
-  die AI-Taste oder Reset.
+- **Warum leichter Schlaf:** GPIO44 kann den ESP32 nicht aus dem Tiefschlaf wecken, deshalb
+  ist „aus“ ein leichter Schlaf (WLAN und Bluetooth aus). Der ESP32 allein zieht dabei etwa
+  0,25 mA, grob doppelt so viel wie die ganze Platine vorher im Tiefschlaf. Ein Akku mit
+  1000 mAh hält ausgeschaltet so eher 2–3 Monate (geschätzt, nicht gemessen). Hängt beim
+  Ausschalten der Funk (etwa mitten im Druck), fällt die Kamera in den Tiefschlaf zurück.
+  Dann weckt nur die AI-Taste oder Reset.
 - **Kein serieller Eingang mehr:** Die Ausgabe im seriellen Monitor bleibt, Eingaben über RX
   zählen als Tastendruck. Die Firmware liest keine Eingaben, daher stört das normal nicht.
 - **USB:** An RX hängt auch der USB-Seriell-Chip (CH340). Steckt USB, hält er die Leitung
@@ -448,7 +477,9 @@ gegen die Referenzwerte geprüft.
 | ↳ Lautsprecher stumm | AW P1_4 (Pin 12) |
 | Kamera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
 | AI-Taste | GPIO0 (low-aktiv) |
-| UART-Buchse J5 (HY2.0) | 1 GND, 2 5-V-Eingang, 3 RX (GPIO44, über BSS138), 4 TX (GPIO43); RX optional als externer Auslöser |
+| UART-Buchse J5 (HY2.0) | 1 GND, 2 5-V-Eingang, 3 RX (GPIO44, über BSS138), 4 TX (GPIO43); RX ist der externe Auslöser |
+| I2C-Pads P1–P4 (1,5 mm) | P1 3,3 V, P2 GND, P3 SDA (GPIO16), P4 SCL (GPIO15); optional Akku-Messchip MAX17048 (0x36) |
+| Ladechip TP4059 | Status (lädt / voll) nur an der zweifarbigen LED D2, Akkuspannung nicht am ESP32 |
 | microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (mit dem Display geteilt) |
 | Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
 | Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (Auslöseton) |
@@ -489,12 +520,13 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   (`[ui] Kamera: N unvollständige Bilder verworfen`). Die Einzelmeldungen `cam_hal: FB-SIZE`
   des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
   Kamera-Task zusätzlich.
-- **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 mindestens
-  1 s lang LOW war (`POWER_ON_HOLD_MS`, alle 20 ms geprüft) und dann wieder HIGH ist. Ein externer Taster muss
-  gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
-- **AI-Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
-  `[board] aus (Tiefschlaf, …)` und nach dem Einschalten `[board] mit der AI-Taste
-  eingeschaltet`. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
+- **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 oder
+  GPIO44 (externer Auslöser) mindestens 1 s lang LOW war (`POWER_ON_HOLD_MS`) und dann wieder
+  HIGH ist. Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
+- **Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
+  `[board] aus (leichter Schlaf, …)` und nach dem Einschalten `[board] mit dem Auslöser
+  eingeschaltet`. Steht stattdessen `[board] aus (Tiefschlaf, …)`, ließ sich der Funk nicht
+  abschalten, dann weckt nur die AI-Taste (Meldung `[board] mit der AI-Taste eingeschaltet`). Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
   Taste neu gestartet. Dann Reset drücken. Ein zweiter Start direkt nach dem Aufwachen
   (`rst:0x5 (DSLEEP)`, dann `rst:0x1 (POWERON)`) ist normal: Beim Einschalten der
   Versorgung für Display, Kamera und SD bricht die Spannung kurz ein.

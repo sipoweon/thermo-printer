@@ -61,9 +61,9 @@ constexpr int CAM_H = 480;
 // ----------------------------------------------------------- Taster ----
 // "AI-Taste" = GPIO0 (low-aktiv). Dient als Auslöser.
 constexpr int PIN_SHUTTER = 0;
-// Externer Auslöser (Einstellung "Externer Auslöser"): Taster zwischen Pin 3 (RX) und Pin 1
-// (Masse) der 4-poligen UART-Buchse J5 (HY2.0). RX führt über einen Pegelwandler (BSS138)
-// auf GPIO44 (U0RXD); die serielle Ausgabe über TX bleibt erhalten.
+// Externer Auslöser: Taster zwischen Pin 3 (RX) und Pin 1 (Masse) der 4-poligen UART-Buchse
+// J5 (HY2.0). RX führt über einen Pegelwandler (BSS138) auf GPIO44 (U0RXD); die serielle
+// Ausgabe über TX bleibt erhalten. Ohne Taster liegt RX auf High und stört nicht.
 constexpr int PIN_SHUTTER_EXT = 44;
 constexpr uint32_t POWER_OFF_HOLD_MS = 2000;  // so lange halten = ausschalten
 constexpr uint32_t POWER_ON_HOLD_MS = 1000;  // Einschalten: so lange halten, dann loslassen
@@ -75,6 +75,8 @@ constexpr int PIN_I2S_DOUT = 3;
 
 // ------------------------------------------------- IO-Expander AW9523 ----
 constexpr uint8_t AW9523_ADDR = 0x5A;
+// Optionaler Akku-Messchip MAX17048 an den I2C-Pads P1–P4 (die Platine misst den Akku nicht)
+constexpr uint8_t GAUGE_ADDR = 0x36;
 constexpr int AW_LED_G = 4;       // RGB-LED (LED-Modus, PWM)
 constexpr int AW_LED_R = 5;
 constexpr int AW_LED_B = 6;
