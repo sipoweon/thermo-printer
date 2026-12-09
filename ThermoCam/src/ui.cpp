@@ -591,6 +591,14 @@ static void openMenu() {
 static void shutdown() {
   dropShot(g_pending);
   settings::save();
+  if (S().extShutter) {
+    // Leichter Schlaf (externer Auslöser): vorher WLAN und Bluetooth aus
+    board::setBacklight(0);
+    web::stop();
+    for (int i = 0; i < 100 && web::active(); ++i) delay(20);
+    // Hängt der Funk (z. B. mitten im Druck), lieber Tiefschlaf: Wecken dann nur mit der AI-Taste
+    if (!printer::shutdown(5000) || web::active()) board::setExtShutter(false);
+  }
   board::powerOff();
 }
 
@@ -654,6 +662,8 @@ static void buildMenu() {
        [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
       {Kind::Toggle, "Auslöseton", [] { return onOff(S().shutterSound); },
        [](int) { S().shutterSound = !S().shutterSound; }},
+      {Kind::Toggle, "Externer Auslöser", [] { return onOff(S().extShutter); },
+       [](int) { S().extShutter = !S().extShutter; }},
       {Kind::Value, "Licht", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
       {Kind::Value, "Display-Helligkeit", [] { return String(S().lcdLevel); },
@@ -1641,8 +1651,10 @@ static void handleTouchEvents() {
 }
 
 static void handleInput() {
-  // Hardware-Auslöser (GPIO0): nimmt sofort beim Drücken auf, gedruckt und gespeichert
-  // wird beim Loslassen. Lange halten = ausschalten (das Foto wird dann verworfen).
+  // Hardware-Auslöser (GPIO0, optional GPIO44 an der UART-Buchse): nimmt sofort beim Drücken
+  // auf, gedruckt und gespeichert wird beim Loslassen. Lange halten = ausschalten (das Foto
+  // wird dann verworfen).
+  board::setExtShutter(S().extShutter);
   const bool btn = board::shutterDown();
   if (btn != g_btnLast && millis() - g_btnChange > 40) {
     g_btnChange = millis();
@@ -1696,6 +1708,7 @@ void begin(bool cameraOk) {
   buildMenu();
   // Taste beim Start gedrückt (= Einschalten aus dem Tiefschlaf): erst nach dem
   // Loslassen wieder als Auslöser werten
+  board::setExtShutter(S().extShutter);
   g_btnLast = board::shutterDown();
   g_btnArmed = !g_btnLast;
   g_btnChange = millis();

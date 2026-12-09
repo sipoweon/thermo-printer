@@ -120,6 +120,8 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.orient; }, [](Settings& s, int v) { s.orient = (Orient)v; }},
     {"sound", "Auslöseton", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.shutterSound; }, [](Settings& s, int v) { s.shutterSound = v != 0; }},
+    {"extshutter", "Externer Auslöser", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
+     [](const Settings& s) { return (int)s.extShutter; }, [](Settings& s, int v) { s.extShutter = v != 0; }},
     {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
@@ -146,6 +148,8 @@ static const char* fieldHint(const char* key) {
                  "langen Streifen."},
       {"orient", "Wie du die Kamera hältst. Dreht Bedienung und SD-Fotos mit."},
       {"camclk", "20 MHz = flüssigster Sucher. Bei Bildstreifen eine Stufe runter."},
+      {"extshutter", "Zweiter Taster zwischen RX (Pin 3) und Masse (Pin 1) der UART-Buchse. "
+                     "Schaltet auch ein, ausgeschaltet braucht die Kamera dann aber mehr Strom."},
   };
   for (const auto& h : k)
     if (!strcmp(h[0], key)) return h[1];

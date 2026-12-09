@@ -61,6 +61,10 @@ constexpr int CAM_H = 480;
 // ----------------------------------------------------------- Taster ----
 // "AI-Taste" = GPIO0 (low-aktiv). Dient als Auslöser.
 constexpr int PIN_SHUTTER = 0;
+// Externer Auslöser (Einstellung "Externer Auslöser"): Taster zwischen Pin 3 (RX) und Pin 1
+// (Masse) der 4-poligen UART-Buchse J5 (HY2.0). RX führt über einen Pegelwandler (BSS138)
+// auf GPIO44 (U0RXD); die serielle Ausgabe über TX bleibt erhalten.
+constexpr int PIN_SHUTTER_EXT = 44;
 constexpr uint32_t POWER_OFF_HOLD_MS = 2000;  // so lange halten = ausschalten
 constexpr uint32_t POWER_ON_HOLD_MS = 1000;  // Einschalten: so lange halten, dann loslassen
 

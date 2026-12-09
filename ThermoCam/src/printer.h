@@ -45,6 +45,10 @@ int queueFree();
 bool densityAdjustable();
 void reprintLast();
 
+// Bluetooth ganz abschalten (vor dem leichten Schlaf beim Ausschalten). Wartet, bis der
+// Drucker-Task fertig ist, höchstens timeoutMs. true = Funk ist aus.
+bool shutdown(uint32_t timeoutMs);
+
 // Druckerwahl
 struct Found {
   char name[24];

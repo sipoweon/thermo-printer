@@ -1,6 +1,7 @@
 #include "board.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <soc/rtc_cntl_reg.h>
@@ -172,7 +173,24 @@ void setRgb(uint8_t r, uint8_t g, uint8_t b) {
   awPwm(cfg::AW_LED_B, b);
 }
 
-bool shutterDown() { return digitalRead(cfg::PIN_SHUTTER) == LOW; }
+static bool g_extShutter = false;
+
+void setExtShutter(bool on) {
+  if (on == g_extShutter) return;
+  g_extShutter = on;
+  if (on) {
+    pinMode(cfg::PIN_SHUTTER_EXT, INPUT_PULLUP);  // löst RX vom UART, TX sendet weiter
+    Serial.println("[board] externer Auslöser an (UART-RX = Taste)");
+  } else {
+    Serial.setPins(cfg::PIN_SHUTTER_EXT, -1);  // wieder serieller Eingang
+    Serial.println("[board] externer Auslöser aus");
+  }
+}
+
+bool shutterDown() {
+  return digitalRead(cfg::PIN_SHUTTER) == LOW ||
+         (g_extShutter && digitalRead(cfg::PIN_SHUTTER_EXT) == LOW);
+}
 
 bool readTouch(int& x, int& y) {
   int32_t tx = 0, ty = 0;
@@ -233,6 +251,30 @@ static bool armUlpWake() {
   return true;
 }
 
+// Aus mit externem Auslöser: GPIO44 ist kein RTC-Pin und kann nicht aus dem Tiefschlaf
+// wecken. Deshalb leichter Schlaf, aus dem jede der beiden Tasten weckt. Wie beim ULP zählt
+// erst ein Druck von POWER_ON_HOLD_MS, gestartet wird nach dem Loslassen (GPIO0 ist der
+// Boot-Pin). Braucht mehr Strom als der Tiefschlaf (der ESP32-S3 allein ~0,25 mA).
+[[noreturn]] static void lightSleepOff() {
+  Serial.println("[board] aus (leichter Schlaf, Auslöser 1 s halten und loslassen weckt)");
+  gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER_EXT, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  for (;;) {
+    Serial.flush();
+    esp_light_sleep_start();
+    const uint32_t t0 = millis();
+    while (shutterDown()) delay(10);
+    const bool longEnough = millis() - t0 >= cfg::POWER_ON_HOLD_MS;
+    delay(50);  // Prellen abwarten
+    if (longEnough) {
+      Serial.println("[board] mit dem Auslöser eingeschaltet");
+      Serial.flush();
+      esp_restart();
+    }
+  }
+}
+
 void powerOff() {
   setBacklight(0);
   setLight(false);
@@ -242,6 +284,7 @@ void powerOff() {
   // Erst loslassen, sonst zählt der ULP das Halten zum Ausschalten als neuen Druck
   while (shutterDown()) delay(10);
   delay(50);  // Prellen abwarten
+  if (g_extShutter) lightSleepOff();
   if (armUlpWake()) {
     Serial.println("[board] aus (Tiefschlaf, AI-Taste 1 s halten und loslassen weckt)");
   } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)

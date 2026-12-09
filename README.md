@@ -39,6 +39,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
+- **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
@@ -70,6 +71,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
 | **AI-Taste** 2 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
 | **AI-Taste** im ausgeschalteten Zustand | einschalten |
+| **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, siehe „Externer Auslöser“ |
 | Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
 | **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
@@ -155,6 +157,33 @@ ein kurzer Druck (z. B. in der Tasche) reicht nicht. Den Druck erkennt der strom
 ULP-Coprozessor. GPIO0 ist der Boot-Pin, wäre er beim Neustart
 noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
 Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
+
+**Externer Auslöser:** Die AI-Taste sitzt winzig auf der Platine. Ein großer Taster lässt
+sich stattdessen an die 4-polige UART-Buchse J5 anschließen (HY2.0, 2,0 mm Raster,
+Durchsteckmontage):
+
+| J5 | Signal | Taster |
+|---|---|---|
+| Pin 1 | Masse | Kontakt 1 |
+| Pin 2 | 5-V-Eingang (lädt den Akku) | **nicht anschließen** |
+| Pin 3 | RX → Pegelwandler → GPIO44 | Kontakt 2 |
+| Pin 4 | TX | **nicht anschließen** |
+
+Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Danach im Menü
+(Kamera) oder am Handy **Externer Auslöser** einschalten. Der Taster wirkt dann genau wie die
+AI-Taste: auslösen, 2 s halten = aus, 1 s halten und loslassen = an.
+
+- **Ausgeschaltet braucht die Kamera mehr Strom.** GPIO44 kann den ESP32 nicht aus dem
+  Tiefschlaf wecken. Mit externem Auslöser ist „aus“ deshalb ein leichter Schlaf
+  (WLAN und Bluetooth aus), der ESP32 allein zieht dabei etwa 0,25 mA. Hängt beim Ausschalten
+  der Funk (etwa mitten im Druck), fällt die Kamera in den Tiefschlaf zurück. Dann weckt nur
+  die AI-Taste oder Reset.
+- **Kein serieller Eingang mehr:** Die Ausgabe im seriellen Monitor bleibt, Eingaben über RX
+  zählen als Tastendruck. Die Firmware liest keine Eingaben, daher stört das normal nicht.
+- **USB:** An RX hängt auch der USB-Seriell-Chip (CH340). Steckt USB, hält er die Leitung
+  auf High, ein Tastendruck zieht seinen Ausgang kurz gegen Masse. Kurzes Drücken ist
+  unkritisch, beim Flashen aber nicht drücken. Ohne USB liegen an Pin 3 etwa 3,3 V
+  (gemessen: 3,28 V).
 
 **Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menü →
 Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
@@ -419,6 +448,7 @@ gegen die Referenzwerte geprüft.
 | ↳ Lautsprecher stumm | AW P1_4 (Pin 12) |
 | Kamera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
 | AI-Taste | GPIO0 (low-aktiv) |
+| UART-Buchse J5 (HY2.0) | 1 GND, 2 5-V-Eingang, 3 RX (GPIO44, über BSS138), 4 TX (GPIO43); RX optional als externer Auslöser |
 | microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (mit dem Display geteilt) |
 | Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
 | Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (Auslöseton) |

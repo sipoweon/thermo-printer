@@ -36,6 +36,7 @@ static tp::Family g_family = tp::Family::Unknown;
 // Befehle aus der UI
 static volatile bool g_cmdScan = false, g_scanRunning = false, g_cmdForget = false,
                      g_cmdChoose = false;
+static volatile bool g_cmdShutdown = false, g_down = false;
 static std::atomic<int> g_cmdReprint{0};
 static Found g_chosen;
 static Found g_found[16];
@@ -611,6 +612,12 @@ static Job* cloneLast() {
 static void task(void*) {
   uint32_t nextTry = 0;
   for (;;) {
+    if (g_cmdShutdown) {  // Ausschalten: Funk aus, Task bleibt stehen
+      disconnect();
+      NimBLEDevice::deinit(true);
+      g_down = true;
+      vTaskSuspend(nullptr);
+    }
     if (g_cmdForget) {
       g_cmdForget = false;
       disconnect();
@@ -733,5 +740,12 @@ void choose(const Found& f) {
 }
 
 void forget() { g_cmdForget = true; }
+
+bool shutdown(uint32_t timeoutMs) {
+  g_cmdShutdown = true;
+  const uint32_t t0 = millis();
+  while (!g_down && millis() - t0 < timeoutMs) delay(20);
+  return g_down;
+}
 
 }  // namespace printer
