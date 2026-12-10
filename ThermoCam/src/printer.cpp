@@ -654,7 +654,9 @@ static void task(void*) {
       disconnect();
       // Trennung abwarten: deinit() löscht sonst den noch verbundenen Client und dessen
       // zweites disconnect() trifft den schon gestoppten Stack (ble_gap_terminate rc=30)
-      for (int i = 0; i < 25 && g_client && g_client->isConnected(); ++i) vTaskDelay(pdMS_TO_TICKS(10));
+      // (isConnected() ist schon beim Trennen false, erst das freie Handle zeigt das Ende)
+      for (int i = 0; i < 50 && g_client && g_client->getConnHandle() != BLE_HS_CONN_HANDLE_NONE; ++i)
+        vTaskDelay(pdMS_TO_TICKS(10));
       NimBLEDevice::deinit(true);
       g_down = true;
       vTaskSuspend(nullptr);

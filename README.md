@@ -546,7 +546,9 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   Standard 20 MHz, auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
   bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
   unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
-  selbst nutzt 10 MHz. Bei wenig Licht wird jede Kamera langsamer (längere Belichtung).
+  selbst nutzt 10 MHz. Der Takt bestimmt auch den Start: Gemessen kam das erste Sucherbild
+  mit 20 MHz nach 0,7 s, mit 10 MHz erst nach 1,15 s. Bei wenig Licht wird jede Kamera
+  langsamer (längere Belichtung).
   Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt, jeder Ruckler
   (`[ui] Ruckler bei … s`) und die Zahl verworfener Bilder
   (`[ui] Kamera: N unvollständige Bilder verworfen`). Die Einzelmeldungen `cam_hal: FB-SIZE`
