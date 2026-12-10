@@ -54,6 +54,7 @@ static uint32_t g_lastA1At = 0;
 static int g_taskState = -1;
 static bool g_headGaoya = true;
 static int g_lastV5xDensity = -1;
+static volatile bool g_tiny = false;  // verbundener Drucker aus der Familie "tiny"
 static uint32_t g_pollAt = 0;
 
 // --------------------------------------------------------------- Helfer ----
@@ -89,6 +90,20 @@ static std::string upper(const std::string& s) {
   return u;
 }
 
+// Familie "tiny" laut TiMini-Print (App "Tiny Print", z. B. SC03h, X6h, GB03): gleicher
+// Paketrahmen und gleiche Bildzeilen wie V5G, aber die Energie (AF) regelt die Hitze. Der
+// Bluetooth-Name trägt oft noch eine Kennung dahinter ("SC03h-429D").
+static bool isTinyName(const std::string& name) {
+  static const char* kPrefixes[] = {"SC03", "SC04", "SC05", "FC02",  "X2H",   "X5H",  "X6H",
+                                    "X7H",  "X100", "X101H", "X103H", "GB01", "GB02", "GB03",
+                                    "GB04", "GB05", "GB06", "GT01",  "GT02",  "GT03", "GT04",
+                                    "LY0",  "DY03", "LGM01", "PT001", "WQ02",  "AN01"};
+  const std::string u = upper(name);
+  for (const char* p : kPrefixes)
+    if (u.rfind(p, 0) == 0) return true;
+  return false;
+}
+
 // Namen, unter denen "Fun Print"/"iPrint"-kompatible Drucker auftauchen
 // (Liste nach TiMini-Print).
 static bool looksLikePrinter(const std::string& name) {
@@ -100,7 +115,7 @@ static bool looksLikePrinter(const std::string& name) {
   const std::string u = upper(name);
   for (const char* p : kPrefixes)
     if (u.rfind(p, 0) == 0) return true;
-  return false;
+  return isTinyName(name);
 }
 
 // Modelle, die laut TiMini-Print ausschließlich V5X sprechen
@@ -120,7 +135,7 @@ static bool isV5GName(const std::string& name) {
   const std::string u = upper(name);
   for (const char* n : kNames)
     if (u == n) return true;
-  return false;
+  return isTinyName(name);
 }
 
 // --------------------------------------------------------- BLE-Rückrufe ----
@@ -358,6 +373,7 @@ static void disconnect() {
   g_tx = g_rx = g_bulk = nullptr;
   g_family = tp::Family::Unknown;
   g_lastV5xDensity = -1;
+  g_tiny = false;
   portENTER_CRITICAL(&g_mux);
   g_status.family = tp::Family::Unknown;
   g_status.battery = -1;
@@ -411,6 +427,7 @@ static bool connectTo(const NimBLEAddress& addr, const std::string& name) {
   xQueueReset(g_notes);
 
   vTaskDelay(pdMS_TO_TICKS(200));
+  g_tiny = isTinyName(name);
   g_family = detectFamily(name);
   Serial.printf("[printer] verbunden mit %s, MTU %u, Protokoll %s, AE03 %s\n", name.c_str(),
                 g_client->getMTU(), tp::familyName(g_family), g_bulk ? "ja" : "nein");
@@ -496,11 +513,18 @@ static void autoConnect() {
 // Befehle – F2 (Dichte, 50/180/aus), AF (Energie 3000/30000), A4, das Tempo (BD 8/60) und den
 // Textmodus (BE 01), gemessen mit einem Diagnosedruck. Geschickt werden deshalb immer die Werte
 // der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000.
+// Drucker der Familie "tiny" (SC03h …) regeln die Hitze über die Energie (AF). Ihre App nimmt
+// 20000, das ist hier Stufe 3; F2 kennen sie nicht und bekommen es nicht.
+static uint16_t tinyEnergy(int density) {
+  static const uint16_t kEnergy[5] = {8000, 14000, 20000, 26000, 32000};
+  return kEnergy[std::max(1, std::min(5, density)) - 1];
+}
+
 static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
-  p.density = 180;
+  p.density = g_tiny ? 0 : 180;
   p.blackening = 3;
-  p.energy = 10000;
+  p.energy = g_tiny ? tinyEnergy(j.density) : 10000;
   p.speed = j.speed;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
@@ -708,7 +732,7 @@ Status status() {
 
 bool densityAdjustable() {
   const tp::Family f = status().family;
-  if (f != tp::Family::Unknown) return f == tp::Family::V5X;
+  if (f != tp::Family::Unknown) return f == tp::Family::V5X || g_tiny;
   return settings::get().protocol == ProtoChoice::V5X;
 }
 
