@@ -445,6 +445,8 @@ static void scan(uint32_t ms) {
     f.addrType = d->getAddress().getType();
     f.rssi = d->getRSSI();
     f.likely = svc || looksLikePrinter(name);
+    Serial.printf("[printer] gefunden: %-20s %s %4d dBm%s%s\n", f.name, f.addr, f.rssi,
+                  svc ? " Druckerdienst" : "", f.likely ? " -> Drucker" : "");
   }
   std::sort(tmp, tmp + n, [](const Found& a, const Found& b) {
     if (a.likely != b.likely) return a.likely;
@@ -476,15 +478,17 @@ static void autoConnect() {
   scan(4000);
   Found list[16];
   const int n = scanResults(list, 16);
-  for (int i = 0; i < n && !g_cmdShutdown; ++i) {
-    if (!list[i].likely) continue;
-    // gespeicherter Drucker hat Vorrang; ohne Speicherung den stärksten nehmen
-    if (s.printerAddr[0] && strcasecmp(list[i].addr, s.printerAddr) != 0) continue;
-    if (connectTo(NimBLEAddress(std::string(list[i].addr), list[i].addrType), list[i].name)) {
-      remember(list[i]);
-      return;
-    }
-  }
+  // Der gespeicherte Drucker hat Vorrang. Ist er nicht zu sehen (aus, oder ein neuer Drucker
+  // ist an), den stärksten anderen Drucker nehmen und ihn sich merken. Die Liste ist schon
+  // sortiert: wahrscheinliche Drucker zuerst, dann nach Signalstärke.
+  int pick = -1;
+  for (int i = 0; i < n && pick < 0; ++i)
+    if (s.printerAddr[0] && !strcasecmp(list[i].addr, s.printerAddr)) pick = i;
+  for (int i = 0; i < n && pick < 0; ++i)
+    if (list[i].likely) pick = i;
+  if (pick < 0 || g_cmdShutdown) return;
+  if (connectTo(NimBLEAddress(std::string(list[pick].addr), list[pick].addrType), list[pick].name))
+    remember(list[pick]);
 }
 
 // ------------------------------------------------------------- Drucken ----

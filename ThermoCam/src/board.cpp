@@ -283,7 +283,7 @@ static bool armUlpWake() {
 // erst ein Druck von POWER_ON_HOLD_MS, gestartet wird nach dem Loslassen (GPIO0 ist der
 // Boot-Pin). Braucht mehr Strom als der Tiefschlaf (der ESP32-S3 allein ~0,25 mA).
 [[noreturn]] static void lightSleepOff() {
-  Serial.println("[board] aus (leichter Schlaf, Auslöser 1 s halten und loslassen weckt)");
+  Serial.println("[board] aus (leichter Schlaf, Auslöser 0,3 s halten und loslassen weckt)");
   gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER, GPIO_INTR_LOW_LEVEL);
   gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER_EXT, GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
@@ -313,7 +313,7 @@ void powerOff(bool lightSleep) {
   delay(50);  // Prellen abwarten
   if (lightSleep) lightSleepOff();
   if (armUlpWake()) {
-    Serial.println("[board] aus (Tiefschlaf, AI-Taste 1 s halten und loslassen weckt)");
+    Serial.println("[board] aus (Tiefschlaf, AI-Taste 0,3 s halten und loslassen weckt)");
   } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)
     Serial.println("[board] aus (Tiefschlaf, ULP nicht verfügbar, Wecken über GPIO0)");
     rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);

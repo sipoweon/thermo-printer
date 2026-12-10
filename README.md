@@ -38,7 +38,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **2×-Zoom** durch doppeltes Tippen aufs Bild.
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
-- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 1 s halten und loslassen = an.
+- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 0,3 s halten und loslassen = an.
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
   mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
@@ -187,9 +187,8 @@ Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
 loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
-Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **1 s halten und
-loslassen**: Die Kamera startet beim Loslassen neu, ein kurzer Druck (z. B. in der Tasche)
-reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
+Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **0,3 s halten und
+loslassen**: Die Kamera startet beim Loslassen neu, ein ganz kurzes Antippen reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
 noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
 Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
@@ -205,7 +204,7 @@ Durchsteckmontage):
 | Pin 4 | TX | **nicht anschließen** |
 
 Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Einstellen
-muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 2 s halten = aus, 1 s
+muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 2 s halten = aus, 0,3 s
 halten und loslassen = an.
 
 - **Warum leichter Schlaf:** GPIO44 kann den ESP32 nicht aus dem Tiefschlaf wecken, deshalb
@@ -401,7 +400,9 @@ Reverse-Engineering-Projekte geprüft:
 1. Drucker einschalten (Fun-Print-App auf dem Handy schließen – der Drucker nimmt nur
    eine Verbindung an).
 2. ThermoCam starten. Sie sucht automatisch nach Druckern, die den Dienst `0xAE30/0xAF30`
-   anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer.
+   anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer. Ist der
+   gespeicherte Drucker nicht zu sehen, nimmt sie den stärksten anderen und merkt sich dann
+   diesen. Alle gefundenen Geräte stehen im seriellen Monitor (`[printer] gefunden: …`).
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
 3. **Menü → Drucker → Testdruck.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
@@ -528,7 +529,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
   Kamera-Task zusätzlich.
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 oder
-  GPIO44 (externer Auslöser) mindestens 1 s lang LOW war (`POWER_ON_HOLD_MS`) und dann wieder
+  GPIO44 (externer Auslöser) mindestens 0,3 s lang LOW war (`POWER_ON_HOLD_MS`) und dann wieder
   HIGH ist. Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
   `[printer] Bluetooth aus (… ms)`, `[board] aus (leichter Schlaf, …)` und nach dem

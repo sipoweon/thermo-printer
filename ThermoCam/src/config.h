@@ -66,7 +66,7 @@ constexpr int PIN_SHUTTER = 0;
 // Ausgabe über TX bleibt erhalten. Ohne Taster liegt RX auf High und stört nicht.
 constexpr int PIN_SHUTTER_EXT = 44;
 constexpr uint32_t POWER_OFF_HOLD_MS = 2000;  // so lange halten = ausschalten
-constexpr uint32_t POWER_ON_HOLD_MS = 1000;  // Einschalten: so lange halten, dann loslassen
+constexpr uint32_t POWER_ON_HOLD_MS = 300;   // Einschalten: so lange halten, dann loslassen
 
 // ------------------------------------------- Lautsprecher (NS4168, I2S) ----
 constexpr int PIN_I2S_BCLK = 5;
