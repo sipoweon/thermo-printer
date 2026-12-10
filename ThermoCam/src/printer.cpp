@@ -652,6 +652,9 @@ static void task(void*) {
   for (;;) {
     if (g_cmdShutdown) {  // Ausschalten: Funk aus, Task bleibt stehen
       disconnect();
+      // Trennung abwarten: deinit() löscht sonst den noch verbundenen Client und dessen
+      // zweites disconnect() trifft den schon gestoppten Stack (ble_gap_terminate rc=30)
+      for (int i = 0; i < 25 && g_client && g_client->isConnected(); ++i) vTaskDelay(pdMS_TO_TICKS(10));
       NimBLEDevice::deinit(true);
       g_down = true;
       vTaskSuspend(nullptr);
