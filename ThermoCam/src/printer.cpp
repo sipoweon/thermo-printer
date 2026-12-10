@@ -91,7 +91,7 @@ static std::string upper(const std::string& s) {
 }
 
 // Familie "tiny" laut TiMini-Print (App "Tiny Print", z. B. SC03h, X6h, GB03): gleicher
-// Paketrahmen und gleiche Bildzeilen wie V5G, die Helligkeit über die Schwärzung (A4). Der
+// Paketrahmen und gleiche Bildzeilen wie V5G, die Hitze regelt der Drucker selbst. Der
 // Bluetooth-Name trägt oft noch eine Kennung dahinter ("SC03h-429D").
 static bool isTinyName(const std::string& name) {
   static const char* kPrefixes[] = {"SC03", "SC04", "SC05", "FC02",  "X2H",   "X5H",  "X6H",
@@ -513,15 +513,15 @@ static void autoConnect() {
 // Befehle – F2 (Dichte, 50/180/aus), AF (Energie 3000/30000), A4, das Tempo (BD 8/60) und den
 // Textmodus (BE 01), gemessen mit einem Diagnosedruck. Geschickt werden deshalb immer die Werte
 // der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000.
-// Drucker der Familie "tiny" (SC03h …): TiMini-Print stellt bei ihnen die Helligkeit über die
-// Schwärzung (A4, Stufe 1–5) ein, die Energie bleibt fest auf dem Wert der App (20000). Ein
-// Testdruck mit AF 8000…32000 bei fester Schwärzung 3 sah in allen Stufen gleich aus. F2 kennen
-// sie nicht und bekommen es nicht.
+// Drucker der Familie "tiny" (SC03h …) bekommen die Folge der Tiny-Print-App: A4 3, AF 20000,
+// ohne F2 und ohne A3/A6-Lattice. Die Hitze-Diagnose am SC03h hat gezeigt, dass er wie der C15
+// keinen Hitze-Befehl beachtet (A4 1/5, AF 3000/60000, F2 200, Tempo 8/60, Textmodus).
 static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
   p.density = g_tiny ? 0 : 180;
-  p.blackening = g_tiny ? (uint8_t)std::max(1, std::min(5, (int)j.density)) : 3;
+  p.blackening = 3;
   p.energy = g_tiny ? 20000 : 10000;
+  p.plain = g_tiny;
   p.speed = j.speed;
   if (j.raw) {
     p.blackening = j.rawBlack;
@@ -736,7 +736,7 @@ Status status() {
 
 bool densityAdjustable() {
   const tp::Family f = status().family;
-  if (f != tp::Family::Unknown) return f == tp::Family::V5X || g_tiny;
+  if (f != tp::Family::Unknown) return f == tp::Family::V5X;
   return settings::get().protocol == ProtoChoice::V5X;
 }
 

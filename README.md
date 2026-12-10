@@ -42,7 +42,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
   mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
-- **Letztes Bild drucken**, Testdruck (bei V5X und Tiny-Druckern mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
+- **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Hitze-Diagnose für V5G, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
@@ -159,24 +159,24 @@ weicher als Vollbild.
 schwarz. Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu. Welche
 Stufe zum eingelegten Papier passt, zeigt der Testdruck.
 
-**Nur bei V5X-Druckern und Tiny-Druckern (z. B. SC03h) einstellbar.** Bei den übrigen V5G-Druckern ist die Druckdichte gesperrt (an der
+**Nur bei V5X-Druckern einstellbar.** Bei V5G-Druckern ist die Druckdichte gesperrt (an der
 Kamera grau mit „auto“, am Handy ausgegraut): Ein Diagnosedruck mit dem C15 (meldet sich als
 MX06) hat gezeigt, dass er keinen der Hitze-Befehle beachtet – weder `F2` (Dichte 50 / 180 /
 gar nicht gesendet) noch `AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Motortempo
 (`BD` 8 / 60) oder den Textmodus (`BE 01`). ThermoCam schickt bei V5G deshalb immer die Werte
 der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Drucker verbunden,
 zählt die Protokollwahl im Menü Drucker (nur „V5X“ schaltet die Dichte frei).
-Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker. Bei
-Tiny-Druckern (Name beginnt mit SC03, SC04, SC05, FC02, X2H, GB0…, GT0… u. a.) geht sie als
-Schwärzung `A4` (Stufe 1–5 = 0x31–0x35) an den Drucker, wie bei TiMini-Print; die Energie
-`AF` bleibt fest auf 20000 (Wert der Hersteller-App), `F2` entfällt. Ein erster Versuch über
-die Energie (8000–32000) hat am SC03h nichts verändert, über `A4` (Stufe 1–5) ebenfalls nicht.
-Welcher Befehl bei einem V5G-Drucker überhaupt wirkt, zeigt **Menü → Drucker →
-Hitze-Diagnose**: zehn Streifen, Basis ist die Folge der Tiny-Print-App (`A4` 3, `AF` 20000,
+Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker.
+
+Genauso verhält sich der **SC03h** (Tiny-Familie, siehe unten): Die Hitze-Diagnose sah in
+allen zehn Streifen gleich aus. Er bekommt deshalb immer die Werte der Tiny-Print-App
+(`A4` 3, `AF` 20000, ohne `F2` und ohne `A3`/`A6`-Lattice).
+
+**Menü → Drucker → Hitze-Diagnose** zeigt bei einem neuen V5G-Drucker, ob überhaupt ein
+Befehl wirkt: zehn Streifen, Basis ist die Folge der Tiny-Print-App (`A4` 3, `AF` 20000,
 Tempo 25, ohne `A3`/`A6`). Jeder weitere Streifen ändert genau eine Sache: `A4` 1 / 5,
-`AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus `BE 01` und zuletzt die bisherige Folge
-mit `A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Basis“, wirkt dieser
-Befehl.
+`AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus `BE 01` und zuletzt die Folge mit
+`A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Basis“, wirkt dieser Befehl.
 
 Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
 Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
@@ -418,7 +418,7 @@ Reverse-Engineering-Projekte geprüft:
 3. **Menü → Drucker → Testdruck.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
    darunter ein Streifen mit Graustufen, Vollschwarz, Haarlinien und kleiner Schrift
    (ca. 9 mm), immer mit Stucki und neutraler Tonkurve gerastert, unabhängig vom Look. Bei
-   V5X- und Tiny-Druckern sind es fünf Streifen mit **Druckdichte 1 bis 5**, die eingestellte ist
+   V5X-Druckern sind es fünf Streifen mit **Druckdichte 1 bis 5**, die eingestellte ist
    markiert. Jeder Streifen ist dann ein eigener Druckauftrag (die Dichte wird pro Auftrag
    gesetzt), ohne Vorschub dazwischen; die Kamera schiebt sie nach, sobald in der
    Warteschlange Platz ist. Richtig ist die niedrigste Dichte, bei der das Schwarz satt ist,
@@ -461,9 +461,9 @@ Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
   benutzen.
 
 **Tiny** (z. B. SC03h, FC02, X2H, GB01–GB06): dieselben Pakete wie V5G (Präfix `51 78`,
-gleiche Bitreihenfolge), die Kamera zeigt deshalb „V5G“ an. Unterschied: Die Druckdichte
-geht als Schwärzung `A4`, die Energie `AF` bleibt fest auf 20000, `F2` wird weggelassen. Erkannt wird die Familie am
-Bluetooth-Namen. TiMini-Print führt diese Drucker mit Vorliebe für klassisches Bluetooth
+gleiche Bitreihenfolge), die Kamera zeigt deshalb „V5G“ an. Unterschied: kein `F2`, kein
+`A3`/`A6`-Lattice am Anfang, `AF` 20000. Die Hitze regelt der SC03h selbst (getestet).
+Erkannt wird die Familie am Bluetooth-Namen. TiMini-Print führt diese Drucker mit Vorliebe für klassisches Bluetooth
 (SPP), das der ESP32-S3 nicht kann; gedruckt wird über BLE.
 
 Die Firmware probiert beim Verbinden zuerst die harmlose V5X-Infoabfrage (`B1`) und dann die

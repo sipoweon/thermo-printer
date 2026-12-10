@@ -47,9 +47,9 @@ Status status();
 bool submit(Job* job);
 int queueFree();
 
-// Lässt sich die Druckdichte einstellen? V5X-Drucker und die Tiny-Familie (SC03h u. a., über
-// die Schwärzung A4) setzen sie um; der C15 (MX06, V5G) ignoriert alle Hitze-Befehle. Ohne
-// Verbindung zählt die feste Protokollwahl im Menü.
+// Lässt sich die Druckdichte einstellen? Nur V5X-Drucker setzen sie um; der C15 (MX06, V5G)
+// und der SC03h (Tiny) ignorieren alle Hitze-Befehle. Ohne Verbindung zählt die feste
+// Protokollwahl im Menü.
 bool densityAdjustable();
 void reprintLast();
 

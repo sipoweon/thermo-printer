@@ -205,12 +205,12 @@ static String stateJson() {
     jsonStr(o, f.label);
     o += ",\"g\":";
     jsonStr(o, f.group);
-    // Druckdichte nur bei Druckern, die sie umsetzen (V5X, Tiny); sonst gesperrt ("x") mit Hinweis
+    // Druckdichte nur bei Druckern, die sie umsetzen (V5X); sonst gesperrt ("x") mit Hinweis
     const bool lockedDensity = !strcmp(f.key, "density") && !printer::densityAdjustable();
     if (lockedDensity) {
       o += ",\"x\":1,\"h\":";
       jsonStr(o, "Dein Drucker regelt die Hitze selbst und ignoriert die Druckdichte. Einstellbar "
-                 "ist sie nur bei Druckern mit V5X-Protokoll und bei Tiny-Druckern wie dem SC03h.");
+                 "ist sie nur bei Druckern mit V5X-Protokoll.");
     } else if (const char* h = fieldHint(f.key)) {
       o += ",\"h\":";
       jsonStr(o, h);
