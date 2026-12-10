@@ -1430,7 +1430,7 @@ static void changeExposure(int d) {
 }
 
 // Taste lange halten = ausschalten
-static constexpr uint32_t HOLD_HINT_MS = 600;  // ab hier Hinweis; das Foto wird verworfen
+static constexpr uint32_t HOLD_HINT_MS = 400;  // ab hier Hinweis; das Foto wird verworfen
 
 // Akku-Symbol, 16 x 9 Pixel: Füllstand (wenn bekannt), rot wenn schwach, grün mit Blitz
 // beim Laden. Drucker: V5X meldet Prozent, V5G nur "Akku schwach".

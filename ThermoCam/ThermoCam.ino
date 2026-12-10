@@ -27,23 +27,35 @@ void setup() {
 
   settings::load();
   board::begin();  // hält die Versorgung (Akku) und schaltet den Lautsprecher stumm
+  Serial.printf("[boot] Versorgung an nach %lu ms\n", (unsigned long)millis());
 
-  lcd.init();
-  // Startschrift in der eingestellten Ausrichtung, danach wieder 0 (die Oberfläche dreht
-  // nur ihren Canvas, siehe ui.cpp)
-  const Orient o = settings::get().orient;
-  lcd.setRotation(o == Orient::Quer ? 1 : 0);
-  lcd.fillScreen(TFT_BLACK);
-  lcd.setFont(&lgfx::fonts::efontJA_16);
-  lcd.setTextColor(TFT_WHITE);
-  lcd.setTextDatum(lgfx::textdatum_t::middle_center);
-  lcd.drawString("ThermoCam", lcd.width() / 2, lcd.height() / 2);
-  lcd.setRotation(0);
-  board::setBacklight(settings::get().lcdLevel);
+  // Display (SPI) und Kamera (eigener I2C-Bus, DMA) brauchen je ein paar hundert ms und
+  // haben nichts gemeinsam: Das Display startet auf Core 0, die Kamera gleichzeitig hier
+  // auf Core 1 (ihre Interrupts bleiben so auf dem Vorschau-Kern).
+  static SemaphoreHandle_t lcdDone = xSemaphoreCreateBinary();
+  xTaskCreatePinnedToCore(
+      [](void*) {
+        lcd.init();
+        // Startschrift in der eingestellten Ausrichtung, danach wieder 0 (die Oberfläche
+        // dreht nur ihren Canvas, siehe ui.cpp)
+        const Orient o = settings::get().orient;
+        lcd.setRotation(o == Orient::Quer ? 1 : 0);
+        lcd.fillScreen(TFT_BLACK);
+        lcd.setFont(&lgfx::fonts::efontJA_16);
+        lcd.setTextColor(TFT_WHITE);
+        lcd.setTextDatum(lgfx::textdatum_t::middle_center);
+        lcd.drawString("ThermoCam", lcd.width() / 2, lcd.height() / 2);
+        lcd.setRotation(0);
+        board::setBacklight(settings::get().lcdLevel);
+        Serial.printf("[boot] Display an nach %lu ms\n", (unsigned long)millis());
+        xSemaphoreGive(lcdDone);
+        vTaskDelete(nullptr);
+      },
+      "lcdinit", 8192, nullptr, 2, nullptr, 0);
 
-  Serial.printf("[boot] Display an nach %lu ms\n", (unsigned long)millis());
   const bool camOk = cam::begin(settings::get().camMhz);
   Serial.printf("[boot] Kamera bereit nach %lu ms\n", (unsigned long)millis());
+  xSemaphoreTake(lcdDone, portMAX_DELAY);
   sound::begin(settings::get().shutterSound);  // Auslöseton (I2S), Verstärker bleibt stumm
   printer::begin();
   web::begin();
@@ -51,6 +63,7 @@ void setup() {
   storage::begin();  // SD-Karte im Hintergrund einbinden
   Serial.printf("[ThermoCam] Kamera %s, PSRAM %u KB\n", camOk ? "ok" : "FEHLER",
                 (unsigned)(ESP.getPsramSize() / 1024));
+  Serial.printf("[boot] Start fertig nach %lu ms\n", (unsigned long)millis());
 }
 
 void loop() { ui::loop(); }

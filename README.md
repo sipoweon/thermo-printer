@@ -38,7 +38,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher
   (fünf klassische Verschlussgeräusche zur Auswahl).
-- **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 0,3 s halten und loslassen = an.
+- **Ein/Aus mit der AI-Taste:** 1 s halten = aus, 0,3 s halten und loslassen = an.
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
   mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
@@ -72,7 +72,7 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | Aktion | Wirkung |
 |---|---|
 | **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
-| **AI-Taste** 2 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
+| **AI-Taste** 1 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
 | **AI-Taste** im ausgeschalteten Zustand | einschalten |
 | **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, auch zum Einschalten, siehe „Externer Auslöser“ |
 | Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
@@ -196,7 +196,7 @@ Die Fotos auf der SD-Karte werden gedreht gespeichert, damit sie am Rechner aufr
 Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem kleinen
 Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
-**Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Powering off …“ mit Fortschritt,
+**Ein/Aus:** AI-Taste 1 s halten – nach 0,4 s erscheint „Powering off …“ mit Fortschritt,
 loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
 Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **0,3 s halten und
 loslassen**: Die Kamera startet beim Loslassen neu, ein ganz kurzes Antippen reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
@@ -215,7 +215,7 @@ Durchsteckmontage):
 | Pin 4 | TX | **nicht anschließen** |
 
 Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Einstellen
-muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 2 s halten = aus, 0,3 s
+muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 1 s halten = aus, 0,3 s
 halten und loslassen = an.
 
 - **Warum leichter Schlaf:** GPIO44 kann den ESP32 nicht aus dem Tiefschlaf wecken, deshalb
@@ -569,10 +569,12 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   Schlaf wird die Versorgung deshalb schon vor dem Neustart eingeschaltet, damit es bei
   einem Start bleibt.
 - **Startzeit messen:** Der serielle Monitor zeigt `[ThermoCam] Start (Grund) nach … ms`,
-  dann `[boot] Display an nach …`, `[boot] Kamera bereit nach …`, `[boot] erstes
-  Sucherbild nach …`, `[boot] Bluetooth bereit nach …` und beim ersten Auslösen
-  `[boot] erstes Foto nach …` (alles ab Einschalten des Chips). Bluetooth startet im
-  Hintergrund und hält Display und Kamera nicht mehr auf.
+  dann `[boot] Versorgung an`, `[boot] Display an`, `[boot] Kamera bereit`, `[boot] Start
+  fertig`, `[boot] erstes Sucherbild`, `[boot] Bluetooth bereit` und beim ersten Auslösen
+  `[boot] erstes Foto`, jeweils mit Millisekunden ab Programmstart. Display und Kamera
+  starten gleichzeitig (Display auf Core 0), Bluetooth im Hintergrund. Die Zeit davor (ROM
+  und Bootloader) steht nicht im Log; mit Zeitstempeln im seriellen Monitor sieht man sie
+  als Abstand zwischen `[board] mit dem Auslöser eingeschaltet` und `[ThermoCam] Start`.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
   Flash-Modus. Kurz Reset drücken.
