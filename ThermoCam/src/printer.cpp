@@ -203,14 +203,14 @@ static bool writeStream(NimBLERemoteCharacteristic* ch, const uint8_t* d, size_t
       vTaskDelay(pdMS_TO_TICKS(10));
       if (!g_connected) return false;
       if (millis() - pauseStart > 30000) {
-        message("Drucker antwortet nicht");
+        message("Printer not responding");
         return false;
       }
     }
     if (g_printerError) return false;
     const size_t len = std::min((size_t)cs, n - off);
     if (!writeRaw(ch, d + off, len)) {
-      message("Senden fehlgeschlagen");
+      message("Send failed");
       return false;
     }
     off += len;
@@ -233,7 +233,7 @@ static void handleV5X(const tp::Frame& f) {
         g_status.batteryLow = f.payload[3] < 15;
         portEXIT_CRITICAL(&g_mux);
         if (f.payload[6] || f.payload[7]) {
-          message("Druckerfehler %02X/%02X", f.payload[6], f.payload[7]);
+          message("Printer error %02X/%02X", f.payload[6], f.payload[7]);
         }
       }
       break;
@@ -298,7 +298,7 @@ static void handleV5G(const tp::Frame& f) {
       portENTER_CRITICAL(&g_mux);
       g_status.batteryLow = low;
       portEXIT_CRITICAL(&g_mux);
-      if (low) message("Drucker: Akku schwach");
+      if (low) message("Printer: battery low");
     }
     const char* err = tp::v5g::statusError(f.payload[0]);
     if (err && g_status.state == State::Printing) {
@@ -415,7 +415,7 @@ static bool connectTo(const NimBLEAddress& addr, const std::string& name) {
     g_bulk = svc->getCharacteristic(NimBLEUUID((uint16_t)0xAE03));
   }
   if (!g_tx) {
-    message("Kein Druckerdienst gefunden");
+    message("No printer service found");
     disconnect();
     setState(State::Searching);
     return false;
@@ -435,7 +435,7 @@ static bool connectTo(const NimBLEAddress& addr, const std::string& name) {
   g_status.family = g_family;
   portEXIT_CRITICAL(&g_mux);
   setState(State::Ready);
-  message("Verbunden (%s)", tp::familyName(g_family));
+  message("Connected (%s)", tp::familyName(g_family));
   return true;
 }
 
@@ -457,7 +457,7 @@ static void scan(uint32_t ms) {
     if (name.empty() && !svc) continue;
     Found& f = tmp[n++];
     memset(&f, 0, sizeof f);
-    strncpy(f.name, name.empty() ? "(ohne Namen)" : name.c_str(), sizeof f.name - 1);
+    strncpy(f.name, name.empty() ? "(no name)" : name.c_str(), sizeof f.name - 1);
     strncpy(f.addr, d->getAddress().toString().c_str(), sizeof f.addr - 1);
     f.addrType = d->getAddress().getType();
     f.rssi = d->getRSSI();
@@ -560,12 +560,12 @@ static bool runV5X(const tp::Raster& r, const Job& j) {
     g_a9Status = -1;
     if (!writeCtrl(start)) return false;
     if (!waitFor(g_a9Seen, 3000)) {
-      message("Keine Startbestaetigung");
+      message("No start confirmation");
       return false;
     }
     if (g_a9Status == 0) break;
     if (g_a9Status != 1 || (int32_t)(millis() - deadline) > 0) {
-      message("Druck abgelehnt (0x%02X)", g_a9Status);
+      message("Print rejected (0x%02X)", g_a9Status);
       return false;
     }
     vTaskDelay(pdMS_TO_TICKS(400));
@@ -604,7 +604,7 @@ static void runJob(Job* j) {
   const int w = j->w, h = j->h, H = h + j->feedRows;
   uint8_t* bits = (uint8_t*)heap_caps_malloc((size_t)w * H, MALLOC_CAP_SPIRAM);
   if (!bits) {
-    message("Kein Speicher");
+    message("Out of memory");
     freeJob(j);
     setState(State::Ready);
     return;
@@ -617,8 +617,8 @@ static void runJob(Job* j) {
   const uint32_t t0 = millis();
   const bool ok = (g_family == tp::Family::V5X) ? runV5X(r, *j) : runV5G(r, *j);
   free(bits);
-  if (ok) message("Gedruckt (%.1f s)", (millis() - t0) / 1000.0f);
-  else if (!g_connected) message("Verbindung verloren");
+  if (ok) message("Printed (%.1f s)", (millis() - t0) / 1000.0f);
+  else if (!g_connected) message("Connection lost");
 
   if (!j->preDithered) {  // als "letztes Bild" behalten
     freeJob(g_last);
@@ -658,7 +658,7 @@ static void task(void*) {
       s.printerAddr[0] = 0;
       s.printerName[0] = 0;
       settings::markDirty();
-      message("Drucker vergessen");
+      message("Printer forgotten");
       nextTry = millis() + 2000;
     }
     if (g_cmdScan) {
@@ -681,7 +681,7 @@ static void task(void*) {
     if (!g_connected) {
       if (g_status.state == State::Ready || g_status.state == State::Printing) {
         disconnect();
-        message("Drucker getrennt");
+        message("Printer disconnected");
       }
       if ((int32_t)(millis() - nextTry) >= 0) {
         autoConnect();

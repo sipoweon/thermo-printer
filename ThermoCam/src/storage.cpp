@@ -41,7 +41,7 @@ static uint32_t g_freq = 20000000;  // nach einem Schreibfehler dauerhaft langsa
 static int g_lastNumber = 0;
 static int g_count = 0;  // Bilder im Ordner (jpg)
 static uint64_t g_freeBytes = 0;
-static char g_stateText[48] = "SD-Karte wird gesucht";
+static char g_stateText[48] = "Looking for SD card";
 static char g_msg[48] = "";
 static std::atomic<uint32_t> g_msgAt{0};
 static portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -82,7 +82,7 @@ static void updateFree() {
     g_freeBytes = SD.totalBytes() - SD.usedBytes();
   }
   const float gb = g_freeBytes / 1e9f;
-  setStateText("%d Bilder · %.1f GB frei", g_count, gb);
+  setStateText("%d images · %.1f GB free", g_count, gb);
 }
 
 // ------------------------------------------------------------ Einbinden ----
@@ -101,7 +101,7 @@ static bool mount() {
     if (!ok || SD.cardType() == CARD_NONE) {
       SD.end();
       g_state = State::NoCard;
-      setStateText("keine Karte");
+      setStateText("no card");
       Serial.println("[sd] keine Karte gefunden");
       return false;
     }
@@ -259,12 +259,12 @@ static void save(SaveJob& j) {
     ++g_count;
     updateFree();
     Serial.printf("[sd] IMG_%04d gespeichert (%u KB JPEG)\n", nr, (unsigned)(jpg.len / 1024));
-    if (g_freeBytes < 20ull * 1024 * 1024) setMessage("SD-Karte fast voll");
+    if (g_freeBytes < 20ull * 1024 * 1024) setMessage("SD card almost full");
   } else {
     g_freq = kSlowHz;  // beim nächsten Einbinden langsamer versuchen
     g_state = State::Error;
-    setStateText("Fehler beim Schreiben");
-    setMessage("SD: Speichern fehlgeschlagen");
+    setStateText("Write error");
+    setMessage("SD: save failed");
   }
 }
 
@@ -301,7 +301,7 @@ const char* stateText() {
 }
 
 void recheck() {
-  setStateText("SD-Karte wird gesucht");
+  setStateText("Looking for SD card");
   g_recheck = true;
 }
 

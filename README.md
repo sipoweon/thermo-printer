@@ -25,12 +25,12 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
   der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
   arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
   zweiten Kern, die Vorschau ruckelt dabei nicht.
-- **Druckformate:** **Vollbild** wie das Display (6:5 quer gehalten, 384×454, Standard),
-  **Quadrat** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
+- **Druckformate:** **Full** (Vollbild) wie das Display (6:5 quer gehalten, 384×454, Standard),
+  **Square** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
   Streifen (384×908). Hochkant gehalten heißen sie 5:6 und 5:12.
 - **Sechs Rasterverfahren:** Atkinson (kontrastreich), Stucki (weiche Verläufe), Blue Noise
-  (gleichmäßig, ohne Muster), Halbton (runde Punkte wie im
-  Zeitungsdruck), Bayer (Kreuzraster), Schwelle (reines Schwarzweiß).
+  (gleichmäßig, ohne Muster), Halftone (runde Punkte wie im
+  Zeitungsdruck), Bayer (Kreuzraster), Threshold (reines Schwarzweiß).
 - **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
@@ -43,6 +43,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
   mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
 - **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Hitze-Diagnose für V5G, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
+- **Englische Oberfläche** auf dem Display und auf der Handy-Seite.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
   der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
@@ -76,9 +77,9 @@ Hochkant steht der Druckerstatus in der zweiten Zeile links.
 | **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, auch zum Einschalten, siehe „Externer Auslöser“ |
 | Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
 | **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
-| **☰** oben links | Menü: Karten Handy, Look, Bild & Druck, Kamera, SD-Karte, Drucker |
+| **☰** oben links | Menü (Menu): Karten Phone, Look, Image & Print, Camera, SD card, Printer |
 | **− ☀ +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
-| Doppelt aufs Bild tippen | Zoom 2x an/aus (auch: „2x tippen“ antippen, Menü → Bild & Druck, Handy-Seite) |
+| Doppelt aufs Bild tippen | Zoom 2x an/aus (auch: „tap 2x“ antippen, Menu → Image & Print, Handy-Seite) |
 | Status oben in der Mitte | Drucker suchen / wählen |
 | Wischen links/rechts | Look wechseln |
 | Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
@@ -90,7 +91,7 @@ der farbige Punkt. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
 
 **Zoom 2x:** Gedruckt wird die Bildmitte, halb so breit und halb so hoch, auf Druckgröße
 vergrößert. Das Bild ist dadurch etwas weicher; nach dem Rastern fällt das auf dem
-Thermopapier wenig auf. Unter dem Druckerstatus steht „2x tippen“; ist der Zoom an, steht
+Thermopapier wenig auf. Unter dem Druckerstatus steht „tap 2x“; ist der Zoom an, steht
 dort orange „Zoom 2x“. Im Vollbild (Bedienelemente ausgeblendet) gibt es keinen Hinweis –
 den Zoom sieht man am Bild. Nach dem Einschalten ist der Zoom immer aus.
 Der Touch wird mehrmals pro Sucherbild abgefragt, damit der kurze Abstand zwischen zwei
@@ -103,7 +104,7 @@ schnell, dass fast nur noch unvollständige Bilder ankamen und der Sucher stehen
 **Akku des Druckers:** Neben dem Druckernamen erscheint ein Batteriesymbol. Drucker der
 V5X-Familie (z. B. MXW01) melden den Füllstand in Prozent, das Symbol zeigt ihn an. Die
 klassischen V5G-Drucker (GB01, MX06 …) melden laut den bekannten Protokollbeschreibungen nur
-„Akku schwach“: Dann wird das Symbol rot und es kommt einmal ein Hinweis. Die Kamera fragt
+„Battery low“: Dann wird das Symbol rot und es kommt einmal ein Hinweis. Die Kamera fragt
 den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im seriellen
 Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
 herausfinden.
@@ -125,7 +126,7 @@ Druckerstatus rechts ein Kamera-Symbol mit Batterie:
 - **Füllstand:** in fünf Stufen im Symbol, rot unter 15 %.
 - **Laden:** grün mit gelbem Blitz, solange der Akku messbar voller wird (über etwa 2 % pro
   Stunde). Ist er voll, verschwindet der Blitz.
-- **Platz:** Hochkant wie quer entfällt dafür der Text „2x tippen“, die Lupe bleibt.
+- **Platz:** Hochkant wie quer entfällt dafür der Text „tap 2x“, die Lupe bleibt.
 
 Anschluss (die Pads P1–P4 sind 1,5 mm groß und liegen am Platinenrand):
 
@@ -144,10 +145,10 @@ Adafruit-Modul geht das über VIN, das deshalb an 3,3 V gehört.
 **Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
 leuchtet die Sonne orange und der Wert (z. B. `+1`) steht darunter. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
-„−“ umgekehrt – anders als „Helligkeit“ im Look, die alles gleichmäßig verschiebt.
+„−“ umgekehrt – anders als „Brightness“ im Look, die alles gleichmäßig verschiebt.
 Deshalb gehört sie nicht zum Look: Der Look ist der Stil, die Belichtung passt das Bild an
 das Licht der Situation an, wie das Belichtungsrad an einer Kamera.
-**Letztes Bild drucken** gibt es im Menü (Drucker → „Letztes Bild drucken“) und auf der
+**Letztes Bild drucken** gibt es im Menü (Printer → „Print last image“) und auf der
 Handy-Seite.
 
 **Format Wide:** Der Sucher zeigt einen breiten Streifen, oben und unten abgedunkelt. Gedruckt
@@ -165,18 +166,18 @@ MX06) hat gezeigt, dass er keinen der Hitze-Befehle beachtet – weder `F2` (Dic
 gar nicht gesendet) noch `AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Motortempo
 (`BD` 8 / 60) oder den Textmodus (`BE 01`). ThermoCam schickt bei V5G deshalb immer die Werte
 der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Drucker verbunden,
-zählt die Protokollwahl im Menü Drucker (nur „V5X“ schaltet die Dichte frei).
+zählt die Protokollwahl im Menü Printer (nur „V5X“ schaltet die Dichte frei).
 Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker.
 
 Genauso verhält sich der **SC03h** (Tiny-Familie, siehe unten): Die Hitze-Diagnose sah in
 allen zehn Streifen gleich aus. Er bekommt deshalb immer die Werte der Tiny-Print-App
 (`A4` 3, `AF` 20000, ohne `F2` und ohne `A3`/`A6`-Lattice).
 
-**Menü → Drucker → Hitze-Diagnose** zeigt bei einem neuen V5G-Drucker, ob überhaupt ein
+**Menu → Printer → Heat diagnosis** zeigt bei einem neuen V5G-Drucker, ob überhaupt ein
 Befehl wirkt: zehn Streifen, Basis ist die Folge der Tiny-Print-App (`A4` 3, `AF` 20000,
 Tempo 25, ohne `A3`/`A6`). Jeder weitere Streifen ändert genau eine Sache: `A4` 1 / 5,
 `AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus `BE 01` und zuletzt die Folge mit
-`A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Basis“, wirkt dieser Befehl.
+`A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Base“, wirkt dieser Befehl.
 
 Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
 Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
@@ -187,15 +188,15 @@ Auf dem Gerät und am
 Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
 Format).
 
-**Ausrichtung:** Standard ist „Quer“ (Kamera gegen den Uhrzeigersinn gedreht,
-Oberkante zeigt nach links). Menü → Kamera → **Ausrichtung** stellt „Hoch“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
+**Ausrichtung:** Standard ist „Landscape“ (Kamera gegen den Uhrzeigersinn gedreht,
+Oberkante zeigt nach links). Menu → Camera → **Orientation** stellt „Portrait“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
 ja gemeinsam. Gedreht werden alle Bedienelemente, Menüs und das Antippen/Wischen. Gedruckt
 wird wie immer über die Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto.
 Die Fotos auf der SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen.
 Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem kleinen
 Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
-**Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Ausschalten …“ mit Fortschritt,
+**Ein/Aus:** AI-Taste 2 s halten – nach 0,6 s erscheint „Powering off …“ mit Fortschritt,
 loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
 Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **0,3 s halten und
 loslassen**: Die Kamera startet beim Loslassen neu, ein ganz kurzes Antippen reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
@@ -230,23 +231,24 @@ halten und loslassen = an.
   unkritisch, beim Flashen aber nicht drücken. Ohne USB liegen an Pin 3 etwa 3,3 V
   (gemessen: 3,28 V).
 
-**Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menü →
-Kamera → **Auslöseton** An/Aus. Der Verstärker ist nur während des Tons eingeschaltet.
+**Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menu →
+Camera → **Shutter sound** On/Off. Der Verstärker ist nur während des Tons eingeschaltet.
 
-**Menü:** Die Startseite zeigt sechs Karten mit dem aktuellen Stand darunter: **Handy**
-(QR-Code fürs Einstellen am Handy), **Look**, **Bild & Druck** (Belichtung, Format,
-Druckdichte, Drucktempo, Abreißrand, Spiegeln, Kopfüber), **Kamera** (Ausrichtung,
-Auslöseton, Licht, Display-Helligkeit (1–10), Kameratakt, Ausschalten), **SD-Karte** und **Drucker**
-(Testdruck, Papier vorschieben, Letztes Bild drucken, Drucker suchen, Protokoll, Drucker
-vergessen). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
-Finger. Werte (Helligkeit, Raster, …) öffnen eine eigene Seite mit großen **−** /
-**+**-Tasten; Schalter (An/Aus) wechseln direkt. „Zurück“ führt Seite für Seite zurück.
+**Menü:** Die Oberfläche auf dem Display und auf der Handy-Seite ist englisch. Die Startseite
+zeigt sechs Karten mit dem aktuellen Stand darunter: **Phone** (QR-Code fürs Einstellen am
+Handy), **Look**, **Image & Print** (Exposure, Format, Print density, Print speed, Tear-off
+margin, Zoom 2x, Mirror, Upside down), **Camera** (Orientation, Shutter sound, Light, Display
+brightness (1–10), Camera clock, Power off), **SD card** und **Printer**
+(Test print, Heat diagnosis, Feed paper, Print last image, Find printer, Protocol, Forget
+printer). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
+Finger. Werte (Brightness, Dither, …) öffnen eine eigene Seite mit großen **−** /
+**+**-Tasten; Schalter (On/Off) wechseln direkt. „Back“ führt Seite für Seite zurück.
 
 ### Looks
 
 Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
 Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Die Kamera hat vier Look-Plätze, ab
-Werk „Atkinson“, „Stucki“, „Blue Noise“ und „Halbton“. Idee: Am Handy (Tab **Looks**)
+Werk „Atkinson“, „Stucki“, „Blue Noise“ und „Halftone“. Idee: Am Handy (Tab **Looks**)
 probierst du die Rasterverfahren durch und stellst sie ein – der Sucher zeigt die Wirkung
 live – und legst deine vier Favoriten auf die Plätze. Unterwegs wechselst du dann ohne Handy mit ‹ ›.
 
@@ -258,22 +260,22 @@ der Look danach „Stucki“. Sobald du selbst einen Namen vergibst, bleibt der.
 | Atkinson | gibt nur 6/8 des Rundungsfehlers weiter: kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
 | Stucki | ganzer Fehler auf 12 Nachbarn verteilt: genaue Grautöne, weichste Verläufe, etwas weniger scharf |
 | Blue Noise | gleichmäßiges Korn ohne Muster und Würmer, wie Filmkorn |
-| Halbton | runde Punkte im 45°-Raster (~36 lpi) wie im Zeitungsdruck – Retro |
+| Halftone | runde Punkte im 45°-Raster (~36 lpi) wie im Zeitungsdruck – Retro |
 | Bayer | sichtbares Kreuzraster, sehr ruhig in Flächen |
-| Schwelle | nur Schwarz und Weiß, für Text und Grafik |
+| Threshold | nur Schwarz und Weiß, für Text und Grafik |
 
-Blue Noise und Halbton sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
+Blue Noise und Halftone sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
 (`ThermoCam/src/dither_tables.h`). Floyd-Steinberg und Sierra Lite gibt es nicht mehr: Auf
 dem Thermopapier sahen sie fast aus wie Stucki. Gespeicherte Looks mit diesen Rastern werden
 beim Update zu Stucki.
 
-**Look zurücksetzen** (Handy-Seite unter den Look-Reglern oder Menü → Look, dort zweimal
+**Look zurücksetzen** („Reset look“ auf der Handy-Seite unter den Look-Reglern oder Menu → Look, dort zweimal
 tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
 Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
 
 ### Einstellen am Handy
 
-1. **☰** → Karte **Handy** – das Display zeigt einen QR-Code.
+1. **☰** → Karte **Phone** – das Display zeigt einen QR-Code.
 2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
 3. Sobald das Handy verbunden ist, zeigt das Display einen **zweiten QR-Code** – auch den mit
    der Handy-Kamera scannen. Die Seite öffnet sich dann im normalen Browser (Safari/Chrome).
@@ -282,9 +284,9 @@ Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
    Handy sind dort sofort zu sehen.
 
 Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
-**Kamera** (Drucker-Status, Look ‹ ›, Belichtung − ☀ +, großer Auslöser, Letztes Bild drucken / Papier
-vorschieben / Testdruck), **Looks** (Look wählen, Name, Raster, Helligkeit, Kontrast, Gamma, Schärfe),
-**Vom Handy** (Bild vom Handy drucken) und **Einstellungen** (Bild & Druck, Kamera,
+**Camera** (Drucker-Status, Look ‹ ›, Belichtung − ☀ +, großer Auslöser, Print last image / Feed
+paper / Test print), **Looks** (Look wählen, Name, Dither, Brightness, Contrast, Gamma, Sharpness),
+**From phone** (Bild vom Handy drucken) und **Settings** (Image & Print, Camera,
 SD-Karte, Drucker, WLAN beenden, Ausschalten).
 
 **Vollbild:** Unter Android geht die Seite beim ersten Antippen in den Vollbildmodus.
@@ -297,13 +299,13 @@ sie in einem Mini-Fenster, in dem man keine Fotos auswählen kann. Die Kamera me
 Handy deshalb „Internet ok“, und die Seite wird im richtigen Browser geöffnet.
 
 Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
-später also wieder von selbst. Das WLAN schaltet sich ab über „WLAN beenden" (Handy),
-„WLAN aus" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
+später also wieder von selbst. Das WLAN schaltet sich ab über „Turn off Wi-Fi" (Handy),
+„Wi-Fi off" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
 das ☰-Symbol orange. WLAN und Bluetooth teilen sich die Antenne – Drucke können
 währenddessen etwas länger dauern.
 
-**Bild vom Handy drucken:** Foto wählen → das Handy verkleinert es auf 384 Punkte Breite
-(„Querformat-Fotos längs drucken“: um 90° gedreht über die Papierlänge, also größer) und schickt es als Graustufenbild; gerastert wird auf
+**Bild vom Handy drucken:** „Choose photo“ → das Handy verkleinert es auf 384 Punkte Breite
+(„Print landscape photos lengthwise“: um 90° gedreht über die Papierlänge, also größer) und schickt es als Graustufenbild; gerastert wird auf
 der Kamera mit dem aktuellen Look.
 
 ### Fotos auf der microSD-Karte
@@ -315,7 +317,7 @@ ThermoCam/IMG_0001.jpg        Farbfoto, Bildausschnitt des Formats in Kameraaufl
 ThermoCam/IMG_0001_druck.bmp  genau das gedruckte Schwarzweißbild (384 Punkte breit, 203 dpi)
 ```
 
-Menü → **SD-Karte → Speichern**: *Aus*, *Foto* (nur JPG) oder *Foto+Druck* (Standard).
+Menu → **SD card → Save**: *Off*, *Photo* (nur JPG) oder *Photo+print* (Standard).
 Die Nummerierung zählt nach dem höchsten vorhandenen Bild weiter. Eine später eingesteckte
 Karte wird beim nächsten Foto (spätestens nach einer Minute) oder über **Karte prüfen**
 erkannt. Auf der Handy-Seite steht, wie viele Bilder auf der Karte sind und wie viel Platz
@@ -415,7 +417,7 @@ Reverse-Engineering-Projekte geprüft:
    diesen. Alle gefundenen Geräte stehen im seriellen Monitor (`[printer] gefunden: …`).
    Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
    antippen (Einträge mit ✓ sehen kompatibel aus).
-3. **Menü → Drucker → Testdruck.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
+3. **Menu → Printer → Test print.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
    darunter ein Streifen mit Graustufen, Vollschwarz, Haarlinien und kleiner Schrift
    (ca. 9 mm), immer mit Stucki und neutraler Tonkurve gerastert, unabhängig vom Look. Bei
    V5X-Druckern sind es fünf Streifen mit **Druckdichte 1 bis 5**, die eingestellte ist
@@ -467,8 +469,8 @@ Erkannt wird die Familie am Bluetooth-Namen. TiMini-Print führt diese Drucker m
 (SPP), das der ESP32-S3 nicht kann; gedruckt wird über BLE.
 
 Die Firmware probiert beim Verbinden zuerst die harmlose V5X-Infoabfrage (`B1`) und dann die
-V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls unter Menü → Drucker →
-„Protokoll" fest einstellen.
+V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls unter Menu → Printer →
+„Protocol" fest einstellen.
 
 ### Quellen
 
@@ -514,27 +516,27 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 
 - **Touch trifft daneben:** In `ThermoCam/src/config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
   Werte stammen aus Elecrows Firmware).
-- **Bild seitenverkehrt / kopfüber:** Menü → Bild & Druck → Spiegeln / Kopfüber.
+- **Bild seitenverkehrt / kopfüber:** Menu → Image & Print → Mirror / Upside down.
 - **Drucke zu dunkel/matschig:** Gamma erhöhen (1.3–1.6) oder Druckdichte senken.
   Zu blass: Druckdichte erhöhen.
 - **Drucker wird nicht gefunden:** Fun-Print-App beenden, Drucker aus/an, dann
-  „Drucker suchen". Im seriellen Monitor erscheinen Verbindungsversuche.
+  „Find printer". Im seriellen Monitor erscheinen Verbindungsversuche.
 - **Druck bricht ab / Streifen:** Die Senderate steht in `ThermoCam/src/printer.cpp`
   (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
 - **Papier bleibt stecken / Motor rutscht durch** (dickes oder Sticker-Papier):
-  Menü → Bild & Druck → **Drucktempo** auf *Langsam*. Langsamer = mehr Zugkraft am Motor. Bei dickem
+  Menu → Image & Print → **Print speed** auf *Slow*. Langsamer = mehr Zugkraft am Motor. Bei dickem
   Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
   Monitor (`Gedruckt (x s)`).
 - **Handy-Seite lädt nicht:** Den zweiten QR-Code scannen oder `http://192.168.4.1`
   (mit `http://`) im Browser eingeben. Android fragt evtl. „WLAN ohne Internet – verbunden
   bleiben?" → Ja. Lädt die Seite auf Android trotzdem nicht, kurz die **mobilen Daten
   ausschalten** – manche Android-Handys schicken sonst alles übers Mobilnetz.
-- **„Foto wählen" am Handy tut nichts:** Die Seite läuft in einem Anmelde-Mini-Fenster.
+- **„Choose photo" am Handy tut nichts:** Die Seite läuft in einem Anmelde-Mini-Fenster.
   Schließen und den zweiten QR-Code mit der Kamera-App scannen.
 - **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
-  unproblematischsten), dann Menü → SD-Karte → **Karte prüfen**. Im seriellen Monitor steht
+  unproblematischsten), dann Menu → SD card → **Check card**. Im seriellen Monitor steht
   `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
-- **Vorschau ruckelt / hängt kurz:** Menü → Kamera → **Kameratakt** (8 / 10 / 16 / 20 MHz,
+- **Vorschau ruckelt / hängt kurz:** Menu → Camera → **Camera clock** (8 / 10 / 16 / 20 MHz,
   Standard 20 MHz, auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
   bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
   unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
@@ -560,7 +562,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
   Flash-Modus. Kurz Reset drücken.
-- **Kein Auslöseton:** Menü → Kamera → **Auslöseton** an? Im seriellen Monitor darf kein
+- **Kein Auslöseton:** Menu → Camera → **Shutter sound** on? Im seriellen Monitor darf kein
   `[sound] I2S-Start fehlgeschlagen` stehen.
 
 ## Projektstruktur

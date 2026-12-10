@@ -79,55 +79,55 @@ static const Look& L(const Settings& s) { return settings::look(s); }
 
 // Reihenfolge = Reihenfolge auf der Seite. Felder der Gruppe "Looks" gehören zum gewählten Look.
 static const Field kFields[] = {
-    {"preset", "Aktiver Look", "Looks", 0, kLooks - 1, 1, 0, "", false, lookName, false,
+    {"preset", "Active look", "Looks", 0, kLooks - 1, 1, 0, "", false, lookName, false,
      [](const Settings& s) { return (int)s.preset; }, [](Settings& s, int v) { s.preset = (uint8_t)v; }},
     {"name", "Name", "Looks", 0, 0, 0, 0, "", false, nullptr, true, nullptr, nullptr},
-    {"dither", "Raster", "Looks", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName, false,
+    {"dither", "Dither", "Looks", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName, false,
      [](const Settings& s) { return (int)L(s).dither; }, [](Settings& s, int v) { settings::setDither(L(s), (img::Dither)v); }},
-    {"brightness", "Helligkeit", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
+    {"brightness", "Brightness", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).brightness; }, [](Settings& s, int v) { L(s).brightness = (int8_t)v; }},
-    {"contrast", "Kontrast", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
+    {"contrast", "Contrast", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).contrast; }, [](Settings& s, int v) { L(s).contrast = (int8_t)v; }},
     {"gamma", "Gamma", "Looks", 5, 25, 1, 10, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).gamma10; }, [](Settings& s, int v) { L(s).gamma10 = (uint8_t)v; }},
-    {"sharpen", "Schärfe", "Looks", 0, 3, 1, 0, "", false, nullptr, false,
+    {"sharpen", "Sharpness", "Looks", 0, 3, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).sharpen; }, [](Settings& s, int v) { L(s).sharpen = (uint8_t)v; }},
-    {"autolevel", "Auto-Kontrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
+    {"autolevel", "Auto contrast", "Looks", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)L(s).autoLevel; }, [](Settings& s, int v) { L(s).autoLevel = v != 0; }},
 
-    {"exposure", "Belichtung (in Blenden)", "Bild", -3, 3, 1, 0, "", false, nullptr, false,
+    {"exposure", "Exposure (in stops)", "Image", -3, 3, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.exposure; }, [](Settings& s, int v) { s.exposure = (int8_t)v; }},
-    {"format", "Format", "Bild", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
+    {"format", "Format", "Image", 0, (int)Format::COUNT - 1, 1, 0, "", false, fmtName, false,
      [](const Settings& s) { return (int)s.format; }, [](Settings& s, int v) { s.format = (Format)v; }},
-    {"zoom", "Zoom", "Bild", 0, 1, 1, 0, "", false, zoomName, false,
+    {"zoom", "Zoom", "Image", 0, 1, 1, 0, "", false, zoomName, false,
      [](const Settings& s) { return (int)s.zoom; }, [](Settings& s, int v) { s.zoom = v != 0; }},
-    {"mirror", "Spiegeln", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
+    {"mirror", "Mirror", "Image", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.mirror; }, [](Settings& s, int v) { s.mirror = v != 0; }},
-    {"flip", "Kopfüber", "Bild", 0, 1, 1, 0, "", true, nullptr, false,
+    {"flip", "Upside down", "Image", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.flip; }, [](Settings& s, int v) { s.flip = v != 0; }},
 
-    {"density", "Druckdichte", "Druck", 1, 5, 1, 0, "", false, nullptr, false,
+    {"density", "Print density", "Print", 1, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.density; }, [](Settings& s, int v) { s.density = (uint8_t)v; }},
-    {"speed", "Drucktempo", "Druck", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName, false,
+    {"speed", "Print speed", "Print", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName, false,
      [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
-    {"feed", "Abreißrand", "Druck", 0, 240, 20, 0, " px", false, nullptr, false,
+    {"feed", "Tear-off margin", "Print", 0, 240, 20, 0, " px", false, nullptr, false,
      [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
 
-    {"sdsave", "Auf SD-Karte speichern", "SD-Karte", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
+    {"sdsave", "Save to SD card", "SD card", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
      false, [](const Settings& s) { return (int)s.sdSave; }, [](Settings& s, int v) { s.sdSave = (SdSave)v; }},
 
-    {"orient", "Ausrichtung", "Kamera", 0, (int)Orient::COUNT - 1, 1, 0, "", false, orientName, false,
+    {"orient", "Orientation", "Camera", 0, (int)Orient::COUNT - 1, 1, 0, "", false, orientName, false,
      [](const Settings& s) { return (int)s.orient; }, [](Settings& s, int v) { s.orient = (Orient)v; }},
-    {"sound", "Auslöseton", "Kamera", 0, 1, 1, 0, "", true, nullptr, false,
+    {"sound", "Shutter sound", "Camera", 0, 1, 1, 0, "", true, nullptr, false,
      [](const Settings& s) { return (int)s.shutterSound; }, [](Settings& s, int v) { s.shutterSound = v != 0; }},
-    {"light", "Licht", "Kamera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
+    {"light", "Light", "Camera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
-    {"lcd", "Display-Helligkeit", "Kamera", 1, 10, 1, 0, "", false, nullptr, false,
+    {"lcd", "Display brightness", "Camera", 1, 10, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)s.lcdLevel; }, [](Settings& s, int v) { s.lcdLevel = (uint8_t)v; }},
-    {"camclk", "Kameratakt", "Kamera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
+    {"camclk", "Camera clock", "Camera", 0, kCamMhzCount - 1, 1, 0, "", false, camClkName,
      false, [](const Settings& s) { return settings::camMhzIndex(s.camMhz); },
      [](Settings& s, int v) { s.camMhz = kCamMhz[v]; }},
-    {"protocol", "Drucker-Protokoll", "Kamera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
+    {"protocol", "Printer protocol", "Camera", 0, (int)ProtoChoice::COUNT - 1, 1, 0, "", false, protoName,
      false, [](const Settings& s) { return (int)s.protocol; },
      [](Settings& s, int v) { s.protocol = (ProtoChoice)v; }},
 };
@@ -135,17 +135,17 @@ static const Field kFields[] = {
 // Erklärung unter einer Einstellung (nur, wo der Name allein nicht reicht)
 static const char* fieldHint(const char* key) {
   static const char* const k[][2] = {
-      {"density", "Wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt schwarz. "
-                  "Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu. "
-                  "Der Testdruck zeigt alle fünf Stufen."},
-      {"speed", "Langsam zieht kräftiger: für dickes oder Sticker-Papier."},
-      {"feed", "Leerraum nach jedem Bild zum Abreißen (8 px = 1 mm)."},
-      {"exposure", "Wie hell die Kamera fotografiert (wie − ☀ + an der Kamera). Gilt für alle Looks."},
-      {"zoom", "2× = Bildmitte, vergrößert (etwas weicher). An der Kamera: doppelt aufs Bild tippen."},
-      {"format", "Vollbild = genau der Sucher. Wide = zwei Vollbilder nebeneinander, ergibt einen "
-                 "langen Streifen."},
-      {"orient", "Wie du die Kamera hältst. Dreht Bedienung und SD-Fotos mit."},
-      {"camclk", "20 MHz = flüssigster Sucher. Bei Bildstreifen eine Stufe runter."},
+      {"density", "How hot the print head gets. 1 = very light, 3 = normal, 5 = deep black. "
+                  "More heat gives deeper black, but fine gray tones tend to fill in. "
+                  "The test print shows all five levels."},
+      {"speed", "Slow pulls harder: for thick or sticker paper."},
+      {"feed", "Blank space after each image for tearing off (8 px = 1 mm)."},
+      {"exposure", "How bright the camera shoots (like − ☀ + on the camera). Applies to all looks."},
+      {"zoom", "2× = image center, enlarged (a little softer). On the camera: double-tap the image."},
+      {"format", "Full = exactly the viewfinder. Wide = two full frames side by side, makes a "
+                 "long strip."},
+      {"orient", "How you hold the camera. Rotates the controls and SD photos too."},
+      {"camclk", "20 MHz = smoothest viewfinder. With image stripes go one step lower."},
   };
   for (const auto& h : k)
     if (!strcmp(h[0], key)) return h[1];
@@ -169,11 +169,11 @@ static void jsonStr(String& o, const char* s) {
 
 static const char* stateName(printer::State s) {
   switch (s) {
-    case printer::State::Ready: return "Bereit";
-    case printer::State::Printing: return "Druckt";
-    case printer::State::Connecting: return "Verbinde";
-    case printer::State::Searching: return "Suche Drucker";
-    default: return "Aus";
+    case printer::State::Ready: return "Ready";
+    case printer::State::Printing: return "Printing";
+    case printer::State::Connecting: return "Connecting";
+    case printer::State::Searching: return "Searching printer";
+    default: return "Off";
   }
 }
 
@@ -209,8 +209,8 @@ static String stateJson() {
     const bool lockedDensity = !strcmp(f.key, "density") && !printer::densityAdjustable();
     if (lockedDensity) {
       o += ",\"x\":1,\"h\":";
-      jsonStr(o, "Dein Drucker regelt die Hitze selbst und ignoriert die Druckdichte. Einstellbar "
-                 "ist sie nur bei Druckern mit V5X-Protokoll.");
+      jsonStr(o, "Your printer sets the heat itself and ignores the print density. It can only be "
+                 "adjusted on printers with the V5X protocol.");
     } else if (const char* h = fieldHint(f.key)) {
       o += ",\"h\":";
       jsonStr(o, h);
@@ -373,14 +373,14 @@ static void hUploadDone() {
   const char* err = nullptr;
   int w = 0, h = 0;
   if (g_upOverflow) {
-    err = "Bild zu groß";
+    err = "Image too large";
   } else if (!g_upBuf || g_upLen < 4) {
-    err = "Kein Bild angekommen";
+    err = "No image received";
   } else {
     w = g_upBuf[0] | (g_upBuf[1] << 8);
     h = g_upBuf[2] | (g_upBuf[3] << 8);
     if (w != cfg::PRINT_WIDTH || h < 8 || h > kMaxUploadH || g_upLen != 4 + (size_t)w * h)
-      err = "Ungültiges Bild";
+      err = "Invalid image";
   }
   if (!err) {
     memmove(g_upBuf, g_upBuf + 4, (size_t)w * h);
@@ -397,7 +397,7 @@ static void hUploadDone() {
       g_upBuf = nullptr;
       g_upLen = g_upCap = 0;
     } else {
-      err = "Kamera beschäftigt";
+      err = "Camera busy";
     }
   }
   if (err) Serial.printf("[web] Bild-Upload: %s (%u Bytes)\n", err, (unsigned)g_upLen);

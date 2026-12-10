@@ -213,9 +213,9 @@ Bytes buildJob(const Raster& r, const JobParams& p) {
 const char* statusError(uint8_t s) {
   switch (s) {
     case 0x01:
-    case 0x09: return "Kein Papier";
-    case 0x04: return "Ueberhitzt";
-    case 0x08: return "Akku schwach";
+    case 0x09: return "No paper";
+    case 0x04: return "Overheated";
+    case 0x08: return "Battery low";
     default: return nullptr;
   }
 }

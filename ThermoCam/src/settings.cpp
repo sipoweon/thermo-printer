@@ -161,6 +161,12 @@ void load() {
   }
   p.end();
   g_settings.zoom = false;  // startet wie jede Kamera ohne Zoom
+  // Werksnamen aus der deutschen Oberfläche: Look heißt weiter wie sein Raster
+  for (Look& l : g_settings.looks) {
+    const bool old = (l.dither == img::Dither::Threshold && !strcmp(l.name, "Schwelle")) ||
+                     (l.dither == img::Dither::Halftone && !strcmp(l.name, "Halbton"));
+    if (old) snprintf(l.name, sizeof l.name, "%s", img::ditherName(l.dither));
+  }
 }
 
 void save() {
@@ -184,8 +190,8 @@ const char* formatName(Format f, Orient o) {
   // Seitenverhältnis so, wie man die Kamera hält (Breite:Höhe); Display 240x284 ~ 5:6
   const bool quer = o == Orient::Quer;
   switch (f) {
-    case Format::Screen: return quer ? "Vollbild 6:5" : "Vollbild 5:6";
-    case Format::Square: return "Quadrat 1:1";
+    case Format::Screen: return quer ? "Full 6:5" : "Full 5:6";
+    case Format::Square: return "Square 1:1";
     case Format::Wide: return quer ? "Wide 12:5" : "Wide 5:12";
     default: return "?";
   }
@@ -193,18 +199,18 @@ const char* formatName(Format f, Orient o) {
 
 const char* lightName(Light l) {
   switch (l) {
-    case Light::Off: return "Aus";
-    case Light::Flash: return "Blitz";
-    case Light::On: return "Dauer";
+    case Light::Off: return "Off";
+    case Light::Flash: return "Flash";
+    case Light::On: return "Steady";
     default: return "?";
   }
 }
 
 const char* sdSaveName(SdSave v) {
   switch (v) {
-    case SdSave::Off: return "Aus";
-    case SdSave::Photo: return "Foto";
-    case SdSave::Both: return "Foto+Druck";
+    case SdSave::Off: return "Off";
+    case SdSave::Photo: return "Photo";
+    case SdSave::Both: return "Photo+print";
     default: return "?";
   }
 }
@@ -217,8 +223,8 @@ int camMhzIndex(uint8_t mhz) {
 
 const char* orientName(Orient o) {
   switch (o) {
-    case Orient::Hoch: return "Hoch";
-    case Orient::Quer: return "Quer";
+    case Orient::Hoch: return "Portrait";
+    case Orient::Quer: return "Landscape";
     default: return "?";
   }
 }
@@ -230,9 +236,9 @@ String exposureText(int ev) {
 
 const char* speedName(Speed s) {
   switch (s) {
-    case Speed::Fast: return "Schnell";
+    case Speed::Fast: return "Fast";
     case Speed::Normal: return "Normal";
-    case Speed::Slow: return "Langsam";
+    case Speed::Slow: return "Slow";
     default: return "?";
   }
 }

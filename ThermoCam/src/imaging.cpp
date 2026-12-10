@@ -12,10 +12,10 @@ const char* ditherName(Dither d) {
   switch (d) {
     case Dither::Atkinson: return "Atkinson";
     case Dither::Bayer: return "Bayer";
-    case Dither::Threshold: return "Schwelle";
+    case Dither::Threshold: return "Threshold";
     case Dither::Stucki: return "Stucki";
     case Dither::BlueNoise: return "Blue Noise";
-    case Dither::Halftone: return "Halbton";
+    case Dither::Halftone: return "Halftone";
     default: return "?";
   }
 }

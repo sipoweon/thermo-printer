@@ -114,7 +114,7 @@ static int g_menuScroll = 0;
 static int g_menuScrollStart = 0;
 static int g_editIdx = -1;
 static int g_cat = 0;                    // geöffnete Menükategorie (Index in g_cats)
-static Screen g_printersBack = Screen::Menu;  // wohin "Zurück" in der Druckerauswahl führt
+static Screen g_printersBack = Screen::Menu;  // wohin "Back" in der Druckerauswahl führt
 
 static void toast(const char* fmt, ...) {
   va_list ap;
@@ -234,7 +234,7 @@ static void submitOrDrop(printer::Job* j, const char* okMsg) {
   } else {
     free(j->gray);
     delete j;
-    toast("Warteschlange voll!");
+    toast("Queue full!");
   }
 }
 
@@ -275,7 +275,7 @@ static void commitShot(Shot& sh) {
   }
   ++g_shotCount;
   char msg[32];
-  snprintf(msg, sizeof msg, "Foto %d  ->  Druck", g_shotCount);
+  snprintf(msg, sizeof msg, "Photo %d  ->  print", g_shotCount);
   submitOrDrop(sh.job, msg);
   sh = Shot();
 }
@@ -285,7 +285,7 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
   int w, h;
   uint8_t* gray = cam::captureGray(fb, s, w, h);
   if (!gray) {
-    toast("Kein Speicher");
+    toast("Out of memory");
     return false;
   }
   uint8_t lo = 0, hi = 255;
@@ -336,27 +336,27 @@ static void freeJobs(printer::Job** jobs, int n) {
 
 // Ein Streifen. d = 1..5: Dichte-Stufe; d = 0: Dichte regelt der Drucker
 static void drawTestStrip(LGFX_Sprite& spr, int d, bool current) {
-  static const char* const kName[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+  static const char* const kName[5] = {"very light", "light", "normal", "strong", "deep black"};
   const int W = spr.width();
   char line[48];
   spr.setTextDatum(lgfx::textdatum_t::top_left);
   spr.setFont(&lgfx::fonts::efontJA_16_b);
   if (d) {
-    snprintf(line, sizeof line, "Dichte %d", d);
+    snprintf(line, sizeof line, "Density %d", d);
     spr.drawString(line, 4, 1);
     spr.setFont(&lgfx::fonts::efontJA_16);
     spr.drawString(kName[d - 1], 88, 1);
   } else {
     const printer::Status st = printer::status();
-    spr.drawString(st.name[0] ? st.name : "Drucker", 4, 1);
+    spr.drawString(st.name[0] ? st.name : "Printer", 4, 1);
     spr.setFont(&lgfx::fonts::efontJA_16);
-    spr.drawString("Dichte regelt der Drucker", 120, 1);
+    spr.drawString("density set by printer", 120, 1);
   }
   if (current) {  // eingestellte Dichte markieren
     spr.fillRoundRect(W - 104, 0, 104, 18, 9, TFT_BLACK);
     spr.setTextColor(TFT_WHITE);
     spr.setTextDatum(lgfx::textdatum_t::top_center);
-    spr.drawString("eingestellt", W - 52, 1);
+    spr.drawString("selected", W - 52, 1);
     spr.setTextColor(TFT_BLACK);
     spr.setTextDatum(lgfx::textdatum_t::top_left);
   }
@@ -369,7 +369,7 @@ static void drawTestStrip(LGFX_Sprite& spr, int d, bool current) {
   for (int y = 47; y < 67; y += 3) spr.drawFastHLine(100, y, 92, TFT_BLACK);
   for (int x = 196; x < 288; x += 3) spr.drawFastVLine(x, 47, 20, TFT_BLACK);
   spr.setFont(&lgfx::fonts::efontJA_12);
-  spr.drawString("Schrift 123", 296, 47);
+  spr.drawString("Text 123", 296, 47);
   spr.drawString("abc ÄÖÜ ß", 296, 57);
   for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, STRIP_H - 1, 3, TFT_BLACK);
 }
@@ -390,7 +390,7 @@ static printer::Job* testJob(int d, bool current, bool head, const img::ProcPara
     spr.setTextColor(TFT_WHITE);
     spr.setTextDatum(lgfx::textdatum_t::middle_center);
     spr.setFont(&lgfx::fonts::efontJA_16_b);
-    spr.drawString("ThermoCam Testdruck", W / 2, TEST_HEAD_H / 2);
+    spr.drawString("ThermoCam test print", W / 2, TEST_HEAD_H / 2);
     const uint8_t* src = (const uint8_t*)spr.getBuffer();
     for (int i = 0; i < W * TEST_HEAD_H; ++i) gray[i] = src[i] < 128 ? 1 : 0;
   }
@@ -412,7 +412,7 @@ static printer::Job* testJob(int d, bool current, bool head, const img::ProcPara
 
 static void testPrint() {
   if (g_testPendingN) {
-    toast("Testdruck läuft noch");
+    toast("Test print still running");
     return;
   }
   const Settings& s = settings::get();
@@ -425,10 +425,10 @@ static void testPrint() {
   if (!printer::densityAdjustable()) {
     printer::Job* j = testJob(0, false, true, proc);
     if (!j) {
-      toast("Kein Speicher");
+      toast("Out of memory");
       return;
     }
-    submitOrDrop(j, "Testdruck gesendet");
+    submitOrDrop(j, "Test print sent");
     return;
   }
   printer::Job* jobs[TEST_STRIPS] = {};
@@ -436,7 +436,7 @@ static void testPrint() {
     printer::Job* j = testJob(d, d == s.density, d == 1, proc);
     if (!j) {
       freeJobs(jobs, TEST_STRIPS);
-      toast("Kein Speicher");
+      toast("Out of memory");
       return;
     }
     j->density = (uint8_t)d;
@@ -445,7 +445,7 @@ static void testPrint() {
   }
   if (!printer::submit(jobs[0])) {
     freeJobs(jobs, TEST_STRIPS);
-    toast("Warteschlange voll!");
+    toast("Queue full!");
     return;
   }
   jobs[0] = nullptr;
@@ -453,7 +453,7 @@ static void testPrint() {
   g_testPendingN = TEST_STRIPS - 1;
   g_testPendingNext = 0;
   feedTestStrips();
-  toast("Testdruck gesendet");
+  toast("Test print sent");
 }
 
 // Hitze-Diagnose (V5G, auch "tiny" wie SC03h): Welcher Befehl ändert beim angeschlossenen
@@ -469,19 +469,19 @@ struct HeatVariant {
   bool text, plain;
 };
 static const HeatVariant kHeat[] = {
-    {"A  Basis: A4 3, AF 20000, Tempo 25", 3, 20000, 0, 25, false, true},
-    {"B  Schwärzung A4 1", 1, 20000, 0, 25, false, true},
-    {"C  Schwärzung A4 5", 5, 20000, 0, 25, false, true},
-    {"D  Energie AF 3000", 3, 3000, 0, 25, false, true},
-    {"E  Energie AF 60000", 3, 60000, 0, 25, false, true},
-    {"F  Tempo 8 (schnell)", 3, 20000, 0, 8, false, true},
-    {"G  Tempo 60 (langsam)", 3, 20000, 0, 60, false, true},
-    {"H  Dichte F2 200", 3, 20000, 200, 25, false, true},
-    {"I  Textmodus BE 01", 3, 20000, 0, 25, true, true},
-    {"J  Basis mit A3/A6 (bisher)", 3, 20000, 0, 25, false, false},
+    {"A  Base: A4 3, AF 20000, speed 25", 3, 20000, 0, 25, false, true},
+    {"B  Blackening A4 1", 1, 20000, 0, 25, false, true},
+    {"C  Blackening A4 5", 5, 20000, 0, 25, false, true},
+    {"D  Energy AF 3000", 3, 3000, 0, 25, false, true},
+    {"E  Energy AF 60000", 3, 60000, 0, 25, false, true},
+    {"F  Speed 8 (fast)", 3, 20000, 0, 8, false, true},
+    {"G  Speed 60 (slow)", 3, 20000, 0, 60, false, true},
+    {"H  Density F2 200", 3, 20000, 200, 25, false, true},
+    {"I  Text mode BE 01", 3, 20000, 0, 25, true, true},
+    {"J  Base with A3/A6 (old)", 3, 20000, 0, 25, false, false},
 };
 static constexpr int HEAT_N = sizeof kHeat / sizeof kHeat[0], HEAT_H = 56;
-static_assert(HEAT_N <= MAX_STRIPS, "zu viele Streifen");
+static_assert(HEAT_N <= MAX_STRIPS, "too many strips");
 
 static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
   const int W = spr.width();
@@ -499,16 +499,16 @@ static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
 
 static void heatDiagnosis() {
   if (g_testPendingN) {
-    toast("Testdruck läuft noch");
+    toast("Test print still running");
     return;
   }
   const printer::Status st = printer::status();
   if (st.family == tp::Family::Unknown) {
-    toast("Kein Drucker verbunden");
+    toast("No printer connected");
     return;
   }
   if (st.family == tp::Family::V5X) {
-    toast("Nur für V5G-Drucker");
+    toast("V5G printers only");
     return;
   }
   img::ProcParams proc;
@@ -533,7 +533,7 @@ static void heatDiagnosis() {
     if (!gray || !img::process(gray, cfg::PRINT_WIDTH, HEAT_H, proc)) {
       free(gray);
       freeJobs(jobs, HEAT_N);
-      toast("Kein Speicher");
+      toast("Out of memory");
       return;
     }
     printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, HEAT_H);
@@ -552,14 +552,14 @@ static void heatDiagnosis() {
   }
   if (!printer::submit(jobs[0])) {
     freeJobs(jobs, HEAT_N);
-    toast("Warteschlange voll!");
+    toast("Queue full!");
     return;
   }
   for (int i = 1; i < HEAT_N; ++i) g_testPending[i - 1] = jobs[i];
   g_testPendingN = HEAT_N - 1;
   g_testPendingNext = 0;
   feedTestStrips();
-  toast("Hitze-Diagnose gesendet");
+  toast("Heat diagnosis sent");
 }
 
 static void feedPaper() {
@@ -569,7 +569,7 @@ static void feedPaper() {
   printer::Job* j = newJob(gray, W, H);
   j->preDithered = true;
   j->feedRows = 120;
-  submitOrDrop(j, "Papier wird vorgeschoben");
+  submitOrDrop(j, "Feeding paper");
 }
 
 // --------------------------------------------------------- Zeichenhilfen ----
@@ -614,10 +614,10 @@ static void drawTitle(const char* title) {
   canvas.setFont(F_MED);
   canvas.setTextColor(C_ACCENT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_left);
-  canvas.drawString("Zurück", 55, 24);
+  canvas.drawString("Back", 55, 24);
   canvas.setTextColor(C_TEXT);
   canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-  // langer Titel (hochkant "Bild & Druck"): näher an den Rand statt in den Zurück-Knopf
+  // langer Titel (hochkant "Image & Print"): näher an den Rand statt in den Zurück-Knopf
   const int right = canvas.textWidth(title) > VW() - 30 - 126 ? VW() - 16 : VW() - 30;
   canvas.drawString(title, right, 24);
 }
@@ -639,21 +639,21 @@ static bool locked(const MenuItem& it) { return it.enabled && !it.enabled(); }
 // Erklärung unter dem Wert im Einstellbildschirm (bis zu zwei kurze Zeilen, mit \n getrennt)
 static const char* hintFor(const char* label) {
   const Settings& s = settings::get();
-  if (!strcmp(label, "Druckdichte")) {
-    static const char* const k[5] = {"sehr hell", "hell", "normal", "kräftig", "satt schwarz"};
+  if (!strcmp(label, "Print density")) {
+    static const char* const k[5] = {"very light", "light", "normal", "strong", "deep black"};
     static char buf[48];
-    snprintf(buf, sizeof buf, "%s\nHitze des Druckkopfs (1-5)", k[std::max(1, std::min(5, (int)s.density)) - 1]);
+    snprintf(buf, sizeof buf, "%s\nprint head heat (1-5)", k[std::max(1, std::min(5, (int)s.density)) - 1]);
     return buf;
   }
-  if (!strcmp(label, "Drucktempo"))
-    return s.speed == Speed::Slow ? "mehr Zugkraft\nfür dickes/Sticker-Papier"
-           : s.speed == Speed::Fast ? "schneller fertig\nnur für dünnes Papier"
-                                    : "für normales Thermopapier";
-  if (!strcmp(label, "Abreißrand")) return "Leerraum nach dem Bild\nzum Abreißen (8 px = 1 mm)";
-  if (!strcmp(label, "Belichtung")) return "heller / dunkler fotografieren\ngilt für alle Looks";
+  if (!strcmp(label, "Print speed"))
+    return s.speed == Speed::Slow ? "more pulling force\nfor thick/sticker paper"
+           : s.speed == Speed::Fast ? "finishes faster\nthin paper only"
+                                    : "for normal thermal paper";
+  if (!strcmp(label, "Tear-off margin")) return "blank space after the image\nfor tearing off (8 px = 1 mm)";
+  if (!strcmp(label, "Exposure")) return "shoot brighter / darker\napplies to all looks";
   if (!strcmp(label, "Format"))
-    return s.format == Format::Wide ? "zwei Vollbilder breit\nergibt einen langen Streifen"
-           : s.format == Format::Square ? "quadratischer Ausschnitt" : "genau wie im Sucher";
+    return s.format == Format::Wide ? "two full frames wide\nmakes a long strip"
+           : s.format == Format::Square ? "square crop" : "exactly as in the viewfinder";
   return nullptr;
 }
 
@@ -667,7 +667,7 @@ static void cycle(T& v, int dir, int count) {
 static void clampAdd(int8_t& v, int d, int lo, int hi) { v = (int8_t)std::max(lo, std::min(hi, v + d)); }
 static void clampAddU(uint8_t& v, int d, int lo, int hi) { v = (uint8_t)std::max(lo, std::min(hi, (int)v + d)); }
 static String signedStr(int v) { return (v > 0 ? "+" : "") + String(v); }
-static String onOff(bool b) { return b ? "An" : "Aus"; }
+static String onOff(bool b) { return b ? "On" : "Off"; }
 
 static Settings& S() { return settings::get(); }
 static Look& LK() { return settings::look(settings::get()); }
@@ -714,93 +714,93 @@ static void buildMenu() {
   g_items = {
       header("Look"),
       {Kind::Value, "Look", [] { return String(LK().name); }, [](int d) { switchLook(d); }},
-      {Kind::Value, "Raster", [] { return String(img::ditherName(LK().dither)); },
+      {Kind::Value, "Dither", [] { return String(img::ditherName(LK().dither)); },
        [](int d) {
          img::Dither n = LK().dither;
          cycle(n, d, (int)img::Dither::COUNT);
          settings::setDither(LK(), n);
        }, true},
-      {Kind::Value, "Helligkeit", [] { return signedStr(LK().brightness); },
+      {Kind::Value, "Brightness", [] { return signedStr(LK().brightness); },
        [](int d) { clampAdd(LK().brightness, d, -5, 5); }, true},
-      {Kind::Value, "Kontrast", [] { return signedStr(LK().contrast); },
+      {Kind::Value, "Contrast", [] { return signedStr(LK().contrast); },
        [](int d) { clampAdd(LK().contrast, d, -5, 5); }, true},
       {Kind::Value, "Gamma", [] { return String(LK().gamma10 / 10.0f, 1); },
        [](int d) { clampAddU(LK().gamma10, d, 5, 25); }, true},
-      {Kind::Value, "Schärfe", [] { return String(LK().sharpen); },
+      {Kind::Value, "Sharpness", [] { return String(LK().sharpen); },
        [](int d) { clampAddU(LK().sharpen, d, 0, 3); }, true},
-      {Kind::Toggle, "Auto-Kontrast", [] { return onOff(LK().autoLevel); },
+      {Kind::Toggle, "Auto contrast", [] { return onOff(LK().autoLevel); },
        [](int) { LK().autoLevel = !LK().autoLevel; }, true},
-      action("Look zurücksetzen", [](int) {
+      action("Reset look", [](int) {
         // zweimal tippen, damit nichts aus Versehen verloren geht
         static uint32_t armedAt = 0;
         if (!armedAt || millis() - armedAt > 3000) {
           armedAt = millis();
-          toast("Zum Zurücksetzen nochmal tippen");
+          toast("Tap again to reset");
           return;
         }
         armedAt = 0;
         settings::resetLook(S(), S().preset % kLooks);
         settings::markDirty();
-        toast("%s zurückgesetzt", LK().name);
+        toast("%s reset", LK().name);
       }),
 
-      header("Bild & Druck"),
-      {Kind::Value, "Belichtung", [] { return settings::exposureText(S().exposure); },
+      header("Image & Print"),
+      {Kind::Value, "Exposure", [] { return settings::exposureText(S().exposure); },
        [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
       {Kind::Value, "Format", [] { return String(settings::formatName(S().format, S().orient)); },
        [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
-      {Kind::Value, "Druckdichte",
+      {Kind::Value, "Print density",
        [] { return printer::densityAdjustable() ? String(S().density) : String("auto"); },
        [](int d) { clampAddU(S().density, d, 1, 5); }, false, [] { return printer::densityAdjustable(); },
-       "Regelt der Drucker selbst"},
-      {Kind::Value, "Drucktempo", [] { return String(settings::speedName(S().speed)); },
+       "Set by the printer itself"},
+      {Kind::Value, "Print speed", [] { return String(settings::speedName(S().speed)); },
        [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
-      {Kind::Value, "Abreißrand", [] { return String(S().feedRows) + " px"; },
+      {Kind::Value, "Tear-off margin", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
       {Kind::Toggle, "Zoom 2x", [] { return onOff(S().zoom); }, [](int) { S().zoom = !S().zoom; }},
-      {Kind::Toggle, "Spiegeln", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
-      {Kind::Toggle, "Kopfüber", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
+      {Kind::Toggle, "Mirror", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
+      {Kind::Toggle, "Upside down", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
 
-      header("Kamera"),
-      {Kind::Value, "Ausrichtung", [] { return String(settings::orientName(S().orient)); },
+      header("Camera"),
+      {Kind::Value, "Orientation", [] { return String(settings::orientName(S().orient)); },
        [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
-      {Kind::Toggle, "Auslöseton", [] { return onOff(S().shutterSound); },
+      {Kind::Toggle, "Shutter sound", [] { return onOff(S().shutterSound); },
        [](int) { S().shutterSound = !S().shutterSound; }},
-      {Kind::Value, "Licht", [] { return String(settings::lightName(S().light)); },
+      {Kind::Value, "Light", [] { return String(settings::lightName(S().light)); },
        [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
-      {Kind::Value, "Display-Helligkeit", [] { return String(S().lcdLevel); },
+      {Kind::Value, "Display brightness", [] { return String(S().lcdLevel); },
        [](int d) {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
        }},
-      {Kind::Value, "Kameratakt", [] { return String(S().camMhz) + " MHz"; },
+      {Kind::Value, "Camera clock", [] { return String(S().camMhz) + " MHz"; },
        [](int d) {  // Kamera startet in serviceWeb() neu
          int i = settings::camMhzIndex(S().camMhz) + d;
          S().camMhz = kCamMhz[std::max(0, std::min(kCamMhzCount - 1, i))];
        }},
-      action("Ausschalten", [](int) { shutdown(); }),
+      action("Power off", [](int) { shutdown(); }),
 
-      header("SD-Karte"),
-      {Kind::Value, "Speichern", [] { return String(settings::sdSaveName(S().sdSave)); },
+      header("SD card"),
+      {Kind::Value, "Save", [] { return String(settings::sdSaveName(S().sdSave)); },
        [](int d) { cycle(S().sdSave, d, (int)SdSave::COUNT); }},
-      action("Karte prüfen", [](int) {
+      action("Check card", [](int) {
         storage::recheck();
-        toast("SD-Karte wird gesucht");
+        toast("Looking for SD card");
       }),
 
-      header("Drucker"),
-      action("Testdruck", [](int) { testPrint(); }),
-      action("Hitze-Diagnose", [](int) { heatDiagnosis(); }),
-      action("Papier vorschieben", [](int) { feedPaper(); }),
-      action("Letztes Bild drucken", [](int) { printer::reprintLast(); toast("Letztes Bild"); }),
-      action("Drucker suchen", [](int) {
+      header("Printer"),
+      action("Test print", [](int) { testPrint(); }),
+      action("Heat diagnosis", [](int) { heatDiagnosis(); }),
+      action("Feed paper", [](int) { feedPaper(); }),
+      action("Print last image", [](int) { printer::reprintLast(); toast("Last image"); }),
+      action("Find printer", [](int) {
         printer::startScan();
         g_printersBack = Screen::List;
         g_screen = Screen::Printers;
       }),
-      {Kind::Value, "Protokoll", [] { return String(settings::protoName(S().protocol)); },
+      {Kind::Value, "Protocol", [] { return String(settings::protoName(S().protocol)); },
        [](int d) { cycle(S().protocol, d, (int)ProtoChoice::COUNT); }},
-      action("Drucker vergessen", [](int) { printer::forget(); }),
+      action("Forget printer", [](int) { printer::forget(); }),
   };
   buildCats();
 }
@@ -827,7 +827,7 @@ static const Cat& curCat() { return g_cats[std::max(0, std::min((int)g_cats.size
 static int listContentH() { return (curCat().end - curCat().first) * ROW_H + MENU_BOTTOM_PAD; }
 static int menuMaxScroll() { return std::max(0, listContentH() - (VH() - TITLE_H)); }
 
-// ---- Startseite: eine Karte pro Kategorie, davor "Handy" ----
+// ---- Startseite: eine Karte pro Kategorie, davor "Phone" ----
 static const char* printerStateName();
 static constexpr int CARD_GAP = 8, CARD_COLS = 2, CARD_ROWS = 3;
 static int cardCount() { return 1 + (int)g_cats.size(); }
@@ -841,14 +841,14 @@ static void cardRect(int i, int& x, int& y, int& w, int& h) {
 }
 
 static String cardSub(int i) {
-  if (i == 0) return web::active() ? "WLAN an" : "QR-Code";
+  if (i == 0) return web::active() ? "Wi-Fi on" : "QR code";
   const String t = g_cats[i - 1].title;
   const Settings& s = S();
   if (t == "Look") {
     if (!strcmp(LK().name, img::ditherName(LK().dither))) return LK().name;
     return String(LK().name) + " · " + img::ditherName(LK().dither);
   }
-  if (t == "Bild & Druck") {
+  if (t == "Image & Print") {
     String r = settings::formatName(s.format, s.orient);
     if (s.exposure) {
       r += " · ";
@@ -856,14 +856,14 @@ static String cardSub(int i) {
       r += " EV";
     }
     if (printer::densityAdjustable()) {
-      r += " · Dichte ";
+      r += " · density ";
       r += String(s.density);
     }
     return r;
   }
-  if (t == "Kamera") return String(settings::orientName(s.orient)) + " · " + String(s.camMhz) + " MHz";
-  if (t == "SD-Karte") return storage::stateText();
-  if (t == "Drucker") {
+  if (t == "Camera") return String(settings::orientName(s.orient)) + " · " + String(s.camMhz) + " MHz";
+  if (t == "SD card") return storage::stateText();
+  if (t == "Printer") {
     const printer::Status st = printer::status();
     return st.name[0] ? String(st.name) + " · " + printerStateName() : String(printerStateName());
   }
@@ -887,14 +887,14 @@ static void drawMenu() {
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
     canvas.setFont(F_MED);
     canvas.setTextColor(i == 0 ? C_ACCENT : C_TEXT);
-    canvas.drawString(i == 0 ? "Handy" : g_cats[i - 1].title, cx, y + h / 2 - 9);
+    canvas.drawString(i == 0 ? "Phone" : g_cats[i - 1].title, cx, y + h / 2 - 9);
     canvas.setFont(F_SMALL);
     canvas.setTextColor(i == 0 && web::active() ? C_ACCENT : C_DIM);
     canvas.setClipRect(x + 4, y, w - 8, h);
     canvas.drawString(fitParts(cardSub(i), w - 12).c_str(), cx, y + h / 2 + 11);
     canvas.clearClipRect();
   }
-  drawTitle("Menü");
+  drawTitle("Menu");
 }
 
 static void menuTap(int x, int y) {
@@ -936,7 +936,7 @@ static void drawList() {
     canvas.drawString(it.label, 26, y + ROW_H / 2);
     if (it.value) {
       canvas.setTextDatum(lgfx::textdatum_t::middle_right);
-      canvas.setTextColor(off || (it.kind == Kind::Toggle && it.value() == "Aus") ? C_DIM : C_ACCENT);
+      canvas.setTextColor(off || (it.kind == Kind::Toggle && it.value() == "Off") ? C_DIM : C_ACCENT);
       canvas.drawString(it.value().c_str(), VW() - 26, y + ROW_H / 2);
     } else {
       chevron(VW() - 32, y + ROW_H / 2, +1, 5, C_DIM);
@@ -998,7 +998,7 @@ static void drawEdit() {
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_DIM);
     char line[40];
-    snprintf(line, sizeof line, "im Look \"%s\"", LK().name);
+    snprintf(line, sizeof line, "in look \"%s\"", LK().name);
     canvas.drawString(line, cx, vy + 26);
   } else if (const char* h = hintFor(it.label)) {
     canvas.setFont(F_SMALL);
@@ -1021,7 +1021,7 @@ static void drawEdit() {
   pill(cx - 60, dy, 120, 34, C_ACCENT);
   canvas.setFont(F_MED);
   canvas.setTextColor(C_BG);
-  canvas.drawString("Fertig", cx, dy + 17);
+  canvas.drawString("Done", cx, dy + 17);
   drawTitle(it.label);
 }
 
@@ -1055,7 +1055,7 @@ static void drawPrinters() {
   canvas.setFont(F_SMALL);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_DIM);
-  canvas.drawString(running ? "Suche läuft ... (5 s)" : "Antippen zum Verbinden", VW() / 2,
+  canvas.drawString(running ? "Searching ... (5 s)" : "Tap to connect", VW() / 2,
                     TITLE_H + 13);
   const int rows = prRows(), btnY = prBtnY();
   for (int i = 0; i < g_foundN && i < rows; ++i) {
@@ -1077,17 +1077,17 @@ static void drawPrinters() {
     canvas.setFont(F_MED);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
     canvas.setTextColor(C_TEXT);
-    canvas.drawString("Nichts gefunden.", VW() / 2, (TITLE_H + btnY) / 2 - 12);
+    canvas.drawString("Nothing found.", VW() / 2, (TITLE_H + btnY) / 2 - 12);
     canvas.setFont(F_SMALL);
     canvas.setTextColor(C_DIM);
-    canvas.drawString("Drucker an? Fun-Print-App zu?", VW() / 2, (TITLE_H + btnY) / 2 + 12);
+    canvas.drawString("Printer on? Fun Print app closed?", VW() / 2, (TITLE_H + btnY) / 2 + 12);
   }
   pill(VW() / 2 - 70, btnY, 140, 34, running ? C_BAR : C_ACCENT);
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(running ? C_DIM : C_BG);
-  canvas.drawString("Neu suchen", VW() / 2, btnY + 17);
-  drawTitle("Drucker");
+  canvas.drawString("Search again", VW() / 2, btnY + 17);
+  drawTitle("Printer");
 }
 
 static void printersTap(int x, int y) {
@@ -1104,7 +1104,7 @@ static void printersTap(int x, int y) {
   const int idx = (y - PR_TOP) / PR_ROW;
   if (y >= PR_TOP && idx < g_foundN && idx < prRows()) {
     printer::choose(g_found[idx]);
-    toast("Verbinde mit %s", g_found[idx].name);
+    toast("Connecting to %s", g_found[idx].name);
     goCamera();
   }
 }
@@ -1117,7 +1117,7 @@ struct RemoteLayout {
   int qx, qy, q;     // QR-Code
   int tx, ty;        // Textmitte (oben)
   bool narrow;       // Text in schmaler Spalte (quer)
-  int b1x, b1y, b2x, b2y, bw;  // Knöpfe "Kamera" und "WLAN aus"
+  int b1x, b1y, b2x, b2y, bw;  // Knöpfe "Camera" und "Wi-Fi off"
 };
 static RemoteLayout remoteLayout() {
   RemoteLayout l;
@@ -1154,7 +1154,7 @@ static void drawRemote() {
   if (!web::active()) {
     canvas.setFont(F_MED);
     canvas.setTextColor(web::failed() ? C_ERR : C_DIM);
-    canvas.drawString(web::failed() ? "WLAN-Fehler" : "WLAN startet ...", VW() / 2, VH() / 2 - 40);
+    canvas.drawString(web::failed() ? "Wi-Fi error" : "Wi-Fi starting ...", VW() / 2, VH() / 2 - 40);
   } else {
     // Schritt 1: WLAN-QR (Handy-Kamera verbindet direkt). Schritt 2: Adresse der Seite.
     const bool joined = web::clients() > 0;
@@ -1172,11 +1172,11 @@ static void drawRemote() {
     if (l.narrow) {  // schmale Spalte rechts vom Code
       canvas.setFont(F_MED);
       canvas.setTextColor(C_TEXT);
-      canvas.drawString(joined ? "2. Seite" : "1. WLAN", l.tx, y);
+      canvas.drawString(joined ? "2. Page" : "1. Wi-Fi", l.tx, y);
       y += 22;
       canvas.setFont(F_SMALL);
-      line("mit Handy-", C_TEXT);
-      line("Kamera scannen", C_TEXT);
+      line("scan with", C_TEXT);
+      line("phone camera", C_TEXT);
       y += 4;
       if (joined) {
         line("192.168.4.1", C_DIM);
@@ -1185,12 +1185,12 @@ static void drawRemote() {
         line(web::password(), C_DIM);
       }
     } else if (!joined) {
-      line("1. WLAN: mit Handy-Kamera scannen", C_TEXT);
+      line("1. Wi-Fi: scan with phone camera", C_TEXT);
       char t[64];
       snprintf(t, sizeof t, "%s · %s", web::ssid(), web::password());
       line(t, C_DIM);
     } else {
-      line("2. Jetzt diesen Code scannen", C_TEXT);
+      line("2. Now scan this code", C_TEXT);
       line("http://192.168.4.1", C_DIM);
     }
   }
@@ -1200,9 +1200,9 @@ static void drawRemote() {
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString("Kamera", l.b1x + l.bw / 2, l.b1y + RM_BTN_H / 2);
-  canvas.drawString("WLAN aus", l.b2x + l.bw / 2, l.b2y + RM_BTN_H / 2);
-  drawTitle("Handy");
+  canvas.drawString("Camera", l.b1x + l.bw / 2, l.b1y + RM_BTN_H / 2);
+  canvas.drawString("Wi-Fi off", l.b2x + l.bw / 2, l.b2y + RM_BTN_H / 2);
+  drawTitle("Phone");
 }
 
 static void remoteTap(int x, int y) {
@@ -1218,7 +1218,7 @@ static void remoteTap(int x, int y) {
     goCamera();  // WLAN bleibt an
   } else if (hit(l.b2x, l.b2y)) {
     web::stop();
-    toast("WLAN aus");
+    toast("Wi-Fi off");
     openMenu();
   }
 }
@@ -1249,13 +1249,13 @@ static void serviceWeb() {
     if (settings::look(s).autoLevel) img::findLevels(gray, (size_t)w * h, lo, hi);
     printer::Job* j = newJob(gray, w, h);
     j->proc = settings::procParams(s, lo, hi);
-    submitOrDrop(j, "Bild vom Handy -> Druck");
+    submitOrDrop(j, "Phone image -> print");
   }
   // Seite wurde auf dem Handy geöffnet -> zurück zur Live-Vorschau
   if (g_screen == Screen::Remote && web::pageViews() != g_remoteViews0) {
     g_screen = Screen::Camera;
     applyLightSetting();
-    toast("Handy verbunden");
+    toast("Phone connected");
   }
   // Meldungen der SD-Karte (voll, Schreibfehler) als Hinweis
   static uint32_t lastSdMsg = 0;
@@ -1271,8 +1271,8 @@ static void serviceWeb() {
   if (settings::get().camMhz != lastMhz) {
     lastMhz = settings::get().camMhz;
     g_cameraOk = cam::restart(lastMhz);
-    if (g_cameraOk) toast("Kamera: %d MHz", lastMhz);
-    else toast("Kamera-Fehler");
+    if (g_cameraOk) toast("Camera: %d MHz", lastMhz);
+    else toast("Camera error");
   }
   // Vom Handy geänderte Einstellungen, die Hardware betreffen (I2C nur aus diesem Task)
   static uint8_t lastLcd = 0;
@@ -1425,8 +1425,8 @@ static void drawControls() {
       dot = C_BLUE;
       snprintf(txt, sizeof txt, "%d%%", std::max(0, st.progress));
       break;
-    case printer::State::Connecting: snprintf(txt, sizeof txt, "Verbinde"); break;
-    default: snprintf(txt, sizeof txt, "Suche"); break;
+    case printer::State::Connecting: snprintf(txt, sizeof txt, "Connecting"); break;
+    default: snprintf(txt, sizeof txt, "Searching"); break;
   }
   canvas.setFont(F_SMALL);
   const int qw = st.queued > 0 ? 18 : 0;  // Warteschlange als kleine Zahl im Kreis
@@ -1480,7 +1480,7 @@ static void magnifier(int cx, int cy, uint16_t c) {
   canvas.drawLine(cx + 2, cy + 1, cx + 5, cy + 4, c);
 }
 
-// Zoom-Pille in der Kopfzeile: aus = "2x tippen" (Hinweis), an = "Zoom 2x" (orange).
+// Zoom-Pille in der Kopfzeile: aus = "tap 2x" (Hinweis), an = "Zoom 2x" (orange).
 // Nur mit eingeblendeten Bedienelementen; im Vollbild sieht man den Zoom am Bild.
 // Zweite Pille: Zoom und rechts der Akku der Kamera (nur mit Akku-Messchip)
 static void zoomHint() {
@@ -1493,7 +1493,7 @@ static void zoomHint() {
   if (on) canvas.drawRoundRect(x, a.y, w, HEAD_H, HEAD_H / 2, C_ACCENT);
   magnifier(x + 14, cy, on ? C_ACCENT : C_DIM);
   canvas.setFont(F_SMALL);
-  const char* txt = on ? "Zoom 2x" : "2x tippen";
+  const char* txt = on ? "Zoom 2x" : "tap 2x";
   if ((int)canvas.textWidth(txt) <= w - 25 - 6 - bw) {  // sonst nur die Lupe
     canvas.setTextDatum(lgfx::textdatum_t::middle_left);
     canvas.setTextColor(on ? C_ACCENT : C_DIM);
@@ -1502,7 +1502,7 @@ static void zoomHint() {
   if (b.present) batteryIcon(x + w - 8 - CAM_BAT_W, cy, b);
 }
 
-// Taste wird gehalten: "Ausschalten" mit Fortschritt
+// Taste wird gehalten: "Power off" mit Fortschritt
 static void drawPowerHold() {
   if (!g_btnLast || !g_btnArmed) return;
   const uint32_t held = millis() - g_btnDownAt;
@@ -1514,7 +1514,7 @@ static void drawPowerHold() {
   canvas.setFont(F_MED);
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   canvas.setTextColor(C_TEXT);
-  canvas.drawString("Ausschalten …", VW() / 2, y + 22);
+  canvas.drawString("Powering off …", VW() / 2, y + 22);
   canvas.fillRoundRect(x + 20, y + 44, w - 40, 8, 4, C_BAR2);
   canvas.fillRoundRect(x + 20, y + 44, std::max(8, (int)((w - 40) * f)), 8, 4, C_ERR);
 }
@@ -1555,11 +1555,11 @@ static uint32_t g_tWait, g_tProc, g_tPush, g_tN;
 static uint32_t g_lastFrameUs = 0;  // Ruckler erkennen (Abstand der Vorschaubilder)
 static const char* printerStateName() {
   switch (printer::status().state) {
-    case printer::State::Searching: return "sucht";
-    case printer::State::Connecting: return "verbindet";
-    case printer::State::Ready: return "bereit";
-    case printer::State::Printing: return "druckt";
-    default: return "aus";
+    case printer::State::Searching: return "searching";
+    case printer::State::Connecting: return "connecting";
+    case printer::State::Ready: return "ready";
+    case printer::State::Printing: return "printing";
+    default: return "off";
   }
 }
 
@@ -1570,7 +1570,7 @@ static void renderCameraFrame(camera_fb_t* fb) {
     canvas.setFont(F_MED);
     canvas.setTextColor(C_ERR);
     canvas.setTextDatum(lgfx::textdatum_t::middle_center);
-    canvas.drawString(g_cameraOk ? "Kein Kamerabild" : "Kamera-Fehler", VW() / 2,
+    canvas.drawString(g_cameraOk ? "No camera image" : "Camera error", VW() / 2,
                       VH() / 2);
     return;
   }
@@ -1651,7 +1651,7 @@ static void shoot(camera_fb_t*& fb) {
 
 static void toggleZoom() {
   S().zoom = !S().zoom;
-  toast(S().zoom ? "Zoom 2x" : "Zoom aus");
+  toast(S().zoom ? "Zoom 2x" : "Zoom off");
 }
 
 // Doppeltippen aufs Bild = Zoom. Der erste Tipp blendet die Bedienelemente schon ein/aus;
@@ -1713,7 +1713,7 @@ static void cameraSwipe(int dx, int dy) {
     switchLook(dx < 0 ? 1 : -1);
   } else {
     changeExposure(dy < 0 ? 1 : -1);  // hoch = heller
-    toast("Belichtung %s", settings::exposureText(S().exposure).c_str());
+    toast("Exposure %s", settings::exposureText(S().exposure).c_str());
   }
 }
 
@@ -1802,7 +1802,7 @@ static void handleInput() {
         commitShot(g_pending);
       } else if (g_pending.job) {
         dropShot(g_pending);
-        toast("Foto verworfen");
+        toast("Photo discarded");
       }
     }
   }
@@ -1878,7 +1878,7 @@ void loop() {
       g_shootRequest = false;
       g_shotFromButton = false;
       g_shotRemote = false;
-      toast("Keine Kamera");
+      toast("No camera");
     }
     if (!frozen) renderCameraFrame(fb);
     cam::release(fb);

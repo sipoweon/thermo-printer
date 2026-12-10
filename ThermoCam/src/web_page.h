@@ -5,7 +5,7 @@
 #pragma once
 
 static const char kPage[] = R"HTML(<!doctype html>
-<html lang="de"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#121214">
@@ -104,23 +104,23 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <main>
 
 <section id="t-cam">
-  <div class="pill"><div id="dot"></div><div id="stx">Verbinde …</div></div>
+  <div class="pill"><div id="dot"></div><div id="stx">Connecting …</div></div>
   <div id="msg"></div>
   <div class="look">
-    <button class="rnd" id="lprev" aria-label="Voriger Look">‹</button>
+    <button class="rnd" id="lprev" aria-label="Previous look">‹</button>
     <div><div id="lname">–</div><div class="dots" id="ldots"></div><div id="ldith"></div></div>
-    <button class="rnd" id="lnext" aria-label="Nächster Look">›</button>
+    <button class="rnd" id="lnext" aria-label="Next look">›</button>
   </div>
-  <div class="evc"><button class="rnd" id="evm" aria-label="Dunkler">−</button>
+  <div class="evc"><button class="rnd" id="evm" aria-label="Darker">−</button>
     <div class="evm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><div class="val" id="evv">0</div></div>
-    <button class="rnd" id="evp" aria-label="Heller">+</button></div>
-  <div class="evl">Belichtung: dunkler − / + heller</div>
-  <div class="seg zseg" id="zseg"><button data-z="0">1×</button><button data-z="1">2× Zoom</button></div>
-  <button id="shoot" data-a="shoot" aria-label="Foto auslösen"><span></span></button>
+    <button class="rnd" id="evp" aria-label="Brighter">+</button></div>
+  <div class="evl">Exposure: darker − / + brighter</div>
+  <div class="seg zseg" id="zseg"><button data-z="0">1×</button><button data-z="1">2× zoom</button></div>
+  <button id="shoot" data-a="shoot" aria-label="Take photo"><span></span></button>
   <div class="quick">
-    <button class="qb" data-a="again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5"/></svg>Letztes Bild drucken</button>
-    <button class="qb" data-a="feed"><svg viewBox="0 0 24 24"><path d="M6 3h12v8H6zM12 14v7M8 17l4 4 4-4"/></svg>Papier vorschieben</button>
-    <button class="qb" data-a="test"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>Testdruck</button>
+    <button class="qb" data-a="again"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5"/></svg>Print last image</button>
+    <button class="qb" data-a="feed"><svg viewBox="0 0 24 24"><path d="M6 3h12v8H6zM12 14v7M8 17l4 4 4-4"/></svg>Feed paper</button>
+    <button class="qb" data-a="test"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg>Test print</button>
   </div>
   <div id="sdline"></div>
 </section>
@@ -128,37 +128,37 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <section id="t-look">
   <h2>Look</h2>
   <div class="seg" id="lookseg"></div>
-  <div class="hint">Vier Plätze für die Kamera (‹ ›). Raster wählen, einstellen, die Wirkung siehst du live im Sucher. Der Name folgt dem Raster, bis du selbst einen vergibst.</div>
+  <div class="hint">Four slots for the camera (‹ ›). Pick a dither, adjust it and watch the effect live in the viewfinder. The name follows the dither until you give it your own.</div>
   <div class="card" id="lookcard"></div>
-  <div class="btns"><button class="btn wide" id="lreset">Look zurücksetzen</button></div>
+  <div class="btns"><button class="btn wide" id="lreset">Reset look</button></div>
 </section>
 
 <section id="t-druck">
-  <h2>Bild vom Handy drucken</h2>
+  <h2>Print an image from your phone</h2>
   <div class="card">
-    <div class="row col"><div class="lab">Querformat-Fotos längs drucken
-      <div class="fh">Längs = um 90° gedreht über die ganze Papierlänge, also deutlich größer. Hochformat-Fotos bleiben, wie sie sind.</div></div>
-      <div class="seg" id="rot"><button class="on" data-v="1">Längs (groß)</button><button data-v="0">Quer (klein)</button></div>
+    <div class="row col"><div class="lab">Print landscape photos lengthwise
+      <div class="fh">Lengthwise = rotated 90° along the paper, so much larger. Portrait photos stay as they are.</div></div>
+      <div class="seg" id="rot"><button class="on" data-v="1">Lengthwise (large)</button><button data-v="0">Across (small)</button></div>
       <canvas id="pv"></canvas></div>
     <div class="btns">
-      <label class="btn" for="file" id="pick">Foto wählen</label>
+      <label class="btn" for="file" id="pick">Choose photo</label>
       <input type="file" id="file" accept="image/*">
-      <button class="btn main" id="up" disabled>Drucken</button>
+      <button class="btn main" id="up" disabled>Print</button>
     </div>
     <div class="hint" id="upmsg" style="color:var(--acc);padding-top:0"></div>
   </div>
-  <div class="hint">Gerastert wird auf der Kamera – mit dem aktiven Look.</div>
+  <div class="hint">Dithering happens on the camera, using the active look.</div>
 </section>
 
 <section id="t-set">
   <div id="setcards"></div>
-  <h2>Drucker</h2>
+  <h2>Printer</h2>
   <div class="card"><div id="plist"></div><div id="protorow"></div>
-    <div class="btns"><button class="btn" id="scan">Drucker suchen</button><button class="btn" data-a="forget">Vergessen</button></div></div>
-  <h2>Gerät</h2>
+    <div class="btns"><button class="btn" id="scan">Find printer</button><button class="btn" data-a="forget">Forget</button></div></div>
+  <h2>Device</h2>
   <div class="card"><div class="btns">
-    <button class="btn" data-a="wifioff">WLAN beenden</button>
-    <button class="btn warn" data-a="off" data-q="Kamera ausschalten?">Ausschalten</button>
+    <button class="btn" data-a="wifioff">Turn off Wi-Fi</button>
+    <button class="btn warn" data-a="off" data-q="Turn off the camera?">Power off</button>
   </div></div>
   <div class="hint" id="fshint"></div>
 </section>
@@ -166,13 +166,13 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 </main>
 
 <nav><div>
-  <button data-t="cam"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>Kamera</button>
+  <button data-t="cam"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>Camera</button>
   <button data-t="look"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 7h5M12 11h7M12 15h7M12 19h4"/></svg>Looks</button>
-  <button data-t="druck"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7"/></svg>Vom Handy</button>
-  <button data-t="set"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Einstellungen</button>
+  <button data-t="druck"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7"/></svg>From phone</button>
+  <button data-t="set"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
 </div></nav>
 
-<div id="off"><div>Verbindung beendet.<br><br><span style="color:var(--dim)">Zum erneuten Verbinden auf der Kamera<br>Menü → „Handy“.</span></div></div>
+<div id="off"><div>Connection closed.<br><br><span style="color:var(--dim)">To reconnect, open on the camera<br>Menu → “Phone”.</span></div></div>
 
 <script>
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
@@ -195,7 +195,7 @@ function goFull(){const d=document.documentElement;
   if(standalone||document.fullscreenElement||!document.fullscreenEnabled||!d.requestFullscreen)return;
   d.requestFullscreen({navigationUI:'hide'}).catch(()=>{})}
 document.addEventListener('click',goFull,{once:true,capture:true});
-if(!standalone&&!document.fullscreenEnabled)$('#fshint').textContent='Tipp: Teilen → „Zum Home-Bildschirm“ – dann startet die Seite als App im Vollbild, solange das Handy mit dem Kamera-WLAN verbunden ist.';
+if(!standalone&&!document.fullscreenEnabled)$('#fshint').textContent='Tip: Share → “Add to Home Screen” – the page then starts as a full-screen app while the phone is on the camera Wi-Fi.';
 
 // ---- Bedienelemente aus der Feldbeschreibung
 function stepper(f){const w=el('<div class="step"><button>−</button><div class="val"></div><button>+</button></div>');
@@ -221,7 +221,7 @@ function row(f){
 
 // Wo welches Feld landet: Looks-Tab, eigene Stellen, sonst Einstellungen nach Gruppe
 const SKIP={preset:1,exposure:1};const SPECIAL={protocol:'#protorow'};
-const TITLE={Bild:'Bild & Druck',Druck:'Bild & Druck'};
+const TITLE={Image:'Image & Print',Print:'Image & Print'};
 function build(fields){
   const sc=$('#setcards');const cards={};
   for(const f of fields){
@@ -231,17 +231,17 @@ function build(fields){
     if(SPECIAL[f.k]){$(SPECIAL[f.k]).append(r);continue}
     const t=TITLE[f.g]||f.g;
     if(!cards[t]){sc.append(el('<h2>'+t+'</h2>'));cards[t]=el('<div class="card"></div>');sc.append(cards[t]);
-      if(t==='SD-Karte'){cards[t].sd=el('<div class="hint" id="sdx"></div>');}}
+      if(t==='SD card'){cards[t].sd=el('<div class="hint" id="sdx"></div>');}}
     cards[t].append(r);
   }
-  const sd=cards['SD-Karte'];if(sd){sd.append(sd.sd);const b=el('<div class="btns"><button class="btn wide">Karte prüfen</button></div>');sd.append(b);
+  const sd=cards['SD card'];if(sd){sd.append(sd.sd);const b=el('<div class="btns"><button class="btn wide">Check card</button></div>');sd.append(b);
     b.firstChild.onclick=async()=>{try{await api('/api/do?a=sdcheck')}catch(e){};setTimeout(poll,1500)}}
 }
 async function sendText(f,v){ctl[f.k].v=v;try{show(await api('/api/set?k='+f.k+'&s='+encodeURIComponent(v)))}catch(e){}}
 async function send(f,v){const c=ctl[f.k];c.v=v;c.set(v);try{show(await api('/api/set?k='+f.k+'&v='+v))}catch(e){}}
 
 // ---- Zustand anzeigen
-const COL={Bereit:'var(--ok)',Druckt:'var(--blue)',Aus:'var(--dim)'};
+const COL={Ready:'var(--ok)',Printing:'var(--blue)',Off:'var(--dim)'};
 function show(s){S=s;
   if(!built){build(s.f);built=true}
   const F={};for(const f of s.f){F[f.k]=f;const c=ctl[f.k];if(!c)continue;
@@ -256,11 +256,11 @@ function show(s){S=s;
   if(F.exposure)$('#evv').textContent=txt(F.exposure,F.exposure.v);
   if(F.zoom)$$('#zseg button').forEach(b=>b.classList.toggle('on',+b.dataset.z===F.zoom.v));
   const p=s.p;let t=p.st;if(p.name)t=p.name+' · '+p.st;
-  if(p.st==='Druckt'&&p.pr>=0)t+=' '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' wartet';if(p.bat>=0)t+=' · Akku '+p.bat+'%';else if(p.low)t+=' · Akku schwach!';
+  if(p.st==='Printing'&&p.pr>=0)t+=' '+p.pr+'%';if(p.q>0)t+=' · '+p.q+' waiting';if(p.bat>=0)t+=' · battery '+p.bat+'%';else if(p.low)t+=' · battery low!';
   $('#stx').textContent=t;$('#dot').style.background=COL[p.st]||'var(--acc)';$('#msg').textContent=p.msg||'';
-  $('#sdline').textContent=s.sd?'SD-Karte: '+s.sd:'';const sx=$('#sdx');if(sx)sx.textContent='Ordner ThermoCam · '+(s.sd||'?');
+  $('#sdline').textContent=s.sd?'SD card: '+s.sd:'';const sx=$('#sdx');if(sx)sx.textContent='Folder ThermoCam · '+(s.sd||'?');
 }
-async function poll(){try{show(await api('/api/state'));fails=0}catch(e){if(++fails>3)$('#stx').textContent='Keine Verbindung zur Kamera'}}
+async function poll(){try{show(await api('/api/state'));fails=0}catch(e){if(++fails>3)$('#stx').textContent='No connection to the camera'}}
 setInterval(poll,1500);poll();
 function stepKey(k,d){if(!S)return;const f=S.f.find(x=>x.k===k);if(!f)return;const c=ctl[k];
   let n=c.v+d;if(k==='preset')n=(n+f.o.length)%f.o.length;else n=Math.max(f.min,Math.min(f.max,n));send(f,n)}
@@ -268,7 +268,7 @@ $('#lprev').onclick=()=>stepKey('preset',-1);$('#lnext').onclick=()=>stepKey('pr
 $$('#zseg button').forEach(b=>b.onclick=()=>{const f=S&&S.f.find(x=>x.k==='zoom');if(f)send(f,+b.dataset.z)});
 $('#evm').onclick=()=>stepKey('exposure',-1);$('#evp').onclick=()=>stepKey('exposure',1);
 $('#lreset').onclick=async()=>{const n=$('#lname').textContent||'Look';
-  if(!confirm('Bildeinstellungen von „'+n+'“ auf Werkswerte zurücksetzen? Ein selbst vergebener Name bleibt.'))return;
+  if(!confirm('Reset the image settings of “'+n+'” to factory values? A name you gave it stays.'))return;
   try{await api('/api/do?a=resetlook')}catch(e){};poll()};
 $$('[data-a]').forEach(b=>b.onclick=async()=>{
   if(b.dataset.q&&!confirm(b.dataset.q))return;
@@ -282,9 +282,9 @@ let scanT=0;
 async function listPrinters(){
   const r=await api('/api/printers');const L=$('#plist');L.innerHTML='';
   r.list.forEach((p,i)=>{const b=el('<button class="btn pr"><span></span><small>'+p.rssi+' dBm</small></button>');b.firstChild.textContent=(p.likely?'✓ ':'')+p.name;
-    b.onclick=async()=>{await api('/api/choose?i='+i);L.innerHTML='<div class="hint">Verbinde mit '+p.name+' …</div>'};L.append(b)});
-  if(r.running){$('#scan').disabled=true;$('#scan').textContent='Suche läuft …';scanT=setTimeout(listPrinters,700)}
-  else{$('#scan').disabled=false;$('#scan').textContent='Drucker suchen';if(!r.list.length)L.innerHTML='<div class="hint">Nichts gefunden.</div>'}}
+    b.onclick=async()=>{await api('/api/choose?i='+i);L.innerHTML='<div class="hint">Connecting to '+p.name+' …</div>'};L.append(b)});
+  if(r.running){$('#scan').disabled=true;$('#scan').textContent='Searching …';scanT=setTimeout(listPrinters,700)}
+  else{$('#scan').disabled=false;$('#scan').textContent='Find printer';if(!r.list.length)L.innerHTML='<div class="hint">Nothing found.</div>'}}
 $('#scan').onclick=async()=>{clearTimeout(scanT);await api('/api/do?a=scan');setTimeout(listPrinters,300)};
 
 // ---- Bild vom Handy drucken
@@ -305,14 +305,14 @@ function render(){
   gray[0]=W&255;gray[1]=W>>8;gray[2]=gh&255;gray[3]=gh>>8;
   for(let i=0,j=4;i<p.length;i+=4,j++){const v=(p[i]*77+p[i+1]*150+p[i+2]*29)>>8;gray[j]=v;p[i]=p[i+1]=p[i+2]=v}
   g.putImageData(d,0,0);cv.style.display='block';$('#up').disabled=false;$('#upmsg').textContent=''}
-$('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.textContent='Sende …';let m;
-  try{const fd=new FormData();fd.append('img',new Blob([gray],{type:'application/octet-stream'}),'bild.raw');
+$('#up').onclick=async()=>{if(!gray)return;const b=$('#up');b.disabled=true;b.textContent='Sending …';let m;
+  try{const fd=new FormData();fd.append('img',new Blob([gray],{type:'application/octet-stream'}),'image.raw');
     const r=await fetch('/api/print',{method:'POST',body:fd,cache:'no-store'});
-    const j=await r.json().catch(()=>({ok:0,err:'Antwort '+r.status}));m=j.ok?'Gesendet ✓':(j.err||'Fehler')}
-  catch(e){m='Fehler: '+(e&&e.message||e)}
-  b.textContent=m;$('#upmsg').textContent=m.startsWith('Gesendet')?'':m;
-  setTimeout(()=>{b.textContent='Drucken';b.disabled=false},2500);poll()};
-$('#pick').onclick=()=>{setTimeout(()=>{if(!img)$('#upmsg').textContent='Öffnet sich keine Fotoauswahl? Dann läuft die Seite in einem Mini-Fenster – den zweiten QR-Code auf der Kamera scannen oder 192.168.4.1 in Safari/Chrome eingeben.'},4000)};
+    const j=await r.json().catch(()=>({ok:0,err:'Response '+r.status}));m=j.ok?'Sent ✓':(j.err||'Error')}
+  catch(e){m='Error: '+(e&&e.message||e)}
+  b.textContent=m;$('#upmsg').textContent=m.startsWith('Sent')?'':m;
+  setTimeout(()=>{b.textContent='Print';b.disabled=false},2500);poll()};
+$('#pick').onclick=()=>{setTimeout(()=>{if(!img)$('#upmsg').textContent='No photo picker? Then the page is running in a mini window – scan the second QR code on the camera or enter 192.168.4.1 in Safari/Chrome.'},4000)};
 
 showTab(['cam','look','druck','set'].includes(load('tab'))?load('tab'):'cam');
 </script></body></html>)HTML";

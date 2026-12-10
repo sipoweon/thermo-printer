@@ -47,5 +47,10 @@ int main(){
   { // D: kaputt / unbekannte Version -> Werkseinstellungen
     S13 o{}; o.version=3; put(o); reset(); settings::load(); CHECK(settings::get().version==14 && !strcmp(settings::get().looks[1].name,"Stucki"));
   }
+  { // E: v14 mit deutschen Werksnamen -> englischer Rastername, eigener Name bleibt
+    Settings n; snprintf(n.looks[3].name,sizeof n.looks[3].name,"Halbton"); snprintf(n.looks[0].name,sizeof n.looks[0].name,"Halbton");
+    g_nvsBlob.assign((const uint8_t*)&n,(const uint8_t*)&n+sizeof n); reset(); settings::load(); auto&s=settings::get();
+    CHECK(!strcmp(s.looks[3].name,"Halftone")); CHECK(!strcmp(s.looks[0].name,"Halbton"));
+  }
   printf("Migration: %d Fehler\n",fails); return fails!=0;
 }

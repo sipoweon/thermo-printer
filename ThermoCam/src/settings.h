@@ -41,7 +41,7 @@ struct Settings {
       {"Atkinson", img::Dither::Atkinson, 0, 1, 12, 1, true},
       {"Stucki", img::Dither::Stucki, 0, 2, 12, 1, true},
       {"Blue Noise", img::Dither::BlueNoise, 0, 3, 11, 2, true},
-      {"Halbton", img::Dither::Halftone, 1, 0, 13, 0, true},
+      {"Halftone", img::Dither::Halftone, 1, 0, 13, 0, true},
   };
   uint8_t preset = 0;      // aktiver Look
   uint8_t density = 3;     // 1..5
