@@ -31,6 +31,13 @@ struct Job {
   uint8_t feedRows = 80;    // leere Zeilen am Ende
   uint8_t speed = 22;       // V5G-Motortempo (BD), größer = langsamer
   bool preDithered = false; // gray enthält bereits 0/1
+  // Nur für die Hitze-Diagnose (V5G): feste Rohwerte statt der üblichen
+  bool raw = false;         // true = die Felder darunter gelten
+  uint8_t rawBlack = 3;     // A4 1..5
+  uint16_t rawEnergy = 0;   // AF, 0 = nicht senden
+  int16_t rawF2 = 0;        // F2 1..200, 0 = nicht senden
+  bool textMode = false;    // BE 01 statt 00
+  bool plain = false;       // ohne A3/A6-Lattice (Folge wie TiMini-Print für "tiny")
 };
 
 void begin();

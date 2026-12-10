@@ -178,16 +178,17 @@ Bytes buildJob(const Raster& r, const JobParams& p) {
     appendPacket(out, F, 0xF2, pl, 2);
   }
   const uint8_t zero = 0x00;
-  appendPacket(out, F, 0xA3, &zero, 1);  // Gerätestatus
+  if (!p.plain) appendPacket(out, F, 0xA3, &zero, 1);  // Gerätestatus
   int lvl = p.blackening < 1 ? 1 : (p.blackening > 5 ? 5 : p.blackening);
   const uint8_t black = (uint8_t)(0x30 + lvl);
   appendPacket(out, F, 0xA4, &black, 1);  // "Qualität"/Schwärzung
-  appendPacket(out, F, 0xA6, kLatticeStart, sizeof(kLatticeStart));
+  if (!p.plain) appendPacket(out, F, 0xA6, kLatticeStart, sizeof(kLatticeStart));
   if (p.energy > 0) {
     const uint8_t e[2] = {(uint8_t)(p.energy & 0xFF), (uint8_t)(p.energy >> 8)};
     appendPacket(out, F, 0xAF, e, 2);
   }
-  appendPacket(out, F, 0xBE, &zero, 1);  // Bildmodus (1 = Text)
+  const uint8_t mode = p.textMode ? 0x01 : 0x00;
+  appendPacket(out, F, 0xBE, &mode, 1);  // Bildmodus (1 = Text)
   const uint8_t speed = p.speed ? p.speed : 0x0A;
   appendPacket(out, F, 0xBD, &speed, 1);
 
@@ -201,8 +202,10 @@ Bytes buildJob(const Raster& r, const JobParams& p) {
   appendPacket(out, F, 0xBD, &feedPost, 1);
   const uint8_t paper[2] = {0x30, 0x00};
   for (int i = 0; i < p.paperPackets; ++i) appendPacket(out, F, 0xA1, paper, 2);
-  appendPacket(out, F, 0xA6, kLatticeEnd, sizeof(kLatticeEnd));
-  appendPacket(out, F, 0xA3, &zero, 1);
+  if (!p.plain) {
+    appendPacket(out, F, 0xA6, kLatticeEnd, sizeof(kLatticeEnd));
+    appendPacket(out, F, 0xA3, &zero, 1);
+  }
   appendPacket(out, F, 0xA3, &zero, 1);
   return out;
 }

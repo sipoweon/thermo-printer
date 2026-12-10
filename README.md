@@ -170,7 +170,13 @@ Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker. B
 Tiny-Druckern (Name beginnt mit SC03, SC04, SC05, FC02, X2H, GB0…, GT0… u. a.) geht sie als
 Schwärzung `A4` (Stufe 1–5 = 0x31–0x35) an den Drucker, wie bei TiMini-Print; die Energie
 `AF` bleibt fest auf 20000 (Wert der Hersteller-App), `F2` entfällt. Ein erster Versuch über
-die Energie (8000–32000) hat am SC03h nichts verändert.
+die Energie (8000–32000) hat am SC03h nichts verändert, über `A4` (Stufe 1–5) ebenfalls nicht.
+Welcher Befehl bei einem V5G-Drucker überhaupt wirkt, zeigt **Menü → Drucker →
+Hitze-Diagnose**: zehn Streifen, Basis ist die Folge der Tiny-Print-App (`A4` 3, `AF` 20000,
+Tempo 25, ohne `A3`/`A6`). Jeder weitere Streifen ändert genau eine Sache: `A4` 1 / 5,
+`AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus `BE 01` und zuletzt die bisherige Folge
+mit `A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Basis“, wirkt dieser
+Befehl.
 
 Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
 Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die

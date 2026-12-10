@@ -313,8 +313,8 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
 // sonst einer. Die Hitze wird pro Druckauftrag gesetzt, deshalb ist dann jeder Streifen ein
 // eigener Auftrag (ohne Vorschub dazwischen). Die Warteschlange fasst nur JOB_QUEUE_LEN
 // Aufträge; der Rest wartet hier und loop() schiebt ihn nach.
-static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5;
-static printer::Job* g_testPending[TEST_STRIPS];
+static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5, MAX_STRIPS = 10;
+static printer::Job* g_testPending[MAX_STRIPS];
 static int g_testPendingN = 0, g_testPendingNext = 0;
 
 static void feedTestStrips() {
@@ -454,6 +454,112 @@ static void testPrint() {
   g_testPendingNext = 0;
   feedTestStrips();
   toast("Testdruck gesendet");
+}
+
+// Hitze-Diagnose (V5G, auch "tiny" wie SC03h): Welcher Befehl ändert beim angeschlossenen
+// Drucker die Schwärzung? Basis ist die Folge der Tiny-Print-App (A4 3, AF 20000, Tempo 25,
+// ohne A3/A6). Jeder weitere Streifen ändert genau eine Sache, und zwar deutlich. Sieht ein
+// Streifen heller oder dunkler aus als die Basis, wirkt dieser Befehl.
+struct HeatVariant {
+  const char* label;
+  uint8_t black;
+  uint16_t energy;
+  int16_t f2;
+  uint8_t speed;
+  bool text, plain;
+};
+static const HeatVariant kHeat[] = {
+    {"A  Basis: A4 3, AF 20000, Tempo 25", 3, 20000, 0, 25, false, true},
+    {"B  Schwärzung A4 1", 1, 20000, 0, 25, false, true},
+    {"C  Schwärzung A4 5", 5, 20000, 0, 25, false, true},
+    {"D  Energie AF 3000", 3, 3000, 0, 25, false, true},
+    {"E  Energie AF 60000", 3, 60000, 0, 25, false, true},
+    {"F  Tempo 8 (schnell)", 3, 20000, 0, 8, false, true},
+    {"G  Tempo 60 (langsam)", 3, 20000, 0, 60, false, true},
+    {"H  Dichte F2 200", 3, 20000, 200, 25, false, true},
+    {"I  Textmodus BE 01", 3, 20000, 0, 25, true, true},
+    {"J  Basis mit A3/A6 (bisher)", 3, 20000, 0, 25, false, false},
+};
+static constexpr int HEAT_N = sizeof kHeat / sizeof kHeat[0], HEAT_H = 56;
+static_assert(HEAT_N <= MAX_STRIPS, "zu viele Streifen");
+
+static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
+  const int W = spr.width();
+  spr.setTextDatum(lgfx::textdatum_t::top_left);
+  spr.setFont(&lgfx::fonts::efontJA_16);
+  spr.drawString(v.label, 4, 1);
+  for (int i = 0; i < 8; ++i) {
+    const uint8_t g = (uint8_t)(255 - i * 255 / 7);
+    spr.fillRect(i * 36, 20, 36, 30, spr.color888(g, g, g));
+  }
+  spr.drawRect(0, 20, 288, 30, TFT_BLACK);
+  spr.fillRect(292, 20, W - 292, 30, TFT_BLACK);
+  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, HEAT_H - 1, 3, TFT_BLACK);
+}
+
+static void heatDiagnosis() {
+  if (g_testPendingN) {
+    toast("Testdruck läuft noch");
+    return;
+  }
+  const printer::Status st = printer::status();
+  if (st.family == tp::Family::Unknown) {
+    toast("Kein Drucker verbunden");
+    return;
+  }
+  if (st.family == tp::Family::V5X) {
+    toast("Nur für V5G-Drucker");
+    return;
+  }
+  img::ProcParams proc;
+  proc.tone.gamma10 = 10;
+  proc.tone.autoLevel = false;
+  proc.sharpen = 0;
+  proc.dither = img::Dither::Stucki;
+  printer::Job* jobs[MAX_STRIPS] = {};
+  for (int i = 0; i < HEAT_N; ++i) {
+    LGFX_Sprite spr(&lcd);
+    spr.setPsram(true);
+    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
+    uint8_t* gray = nullptr;
+    if (spr.createSprite(cfg::PRINT_WIDTH, HEAT_H)) {
+      spr.fillScreen(TFT_WHITE);
+      spr.setTextColor(TFT_BLACK);
+      drawHeatStrip(spr, kHeat[i]);
+      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * HEAT_H, MALLOC_CAP_SPIRAM);
+      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * HEAT_H);
+      spr.deleteSprite();
+    }
+    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, HEAT_H, proc)) {
+      free(gray);
+      freeJobs(jobs, HEAT_N);
+      toast("Kein Speicher");
+      return;
+    }
+    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, HEAT_H);
+    const HeatVariant& v = kHeat[i];
+    j->proc = proc;
+    j->preDithered = true;
+    j->raw = true;
+    j->rawBlack = v.black;
+    j->rawEnergy = v.energy;
+    j->rawF2 = v.f2;
+    j->speed = v.speed;
+    j->textMode = v.text;
+    j->plain = v.plain;
+    j->feedRows = i == HEAT_N - 1 ? settings::get().feedRows : 0;
+    jobs[i] = j;
+  }
+  if (!printer::submit(jobs[0])) {
+    freeJobs(jobs, HEAT_N);
+    toast("Warteschlange voll!");
+    return;
+  }
+  for (int i = 1; i < HEAT_N; ++i) g_testPending[i - 1] = jobs[i];
+  g_testPendingN = HEAT_N - 1;
+  g_testPendingNext = 0;
+  feedTestStrips();
+  toast("Hitze-Diagnose gesendet");
 }
 
 static void feedPaper() {
@@ -684,6 +790,7 @@ static void buildMenu() {
 
       header("Drucker"),
       action("Testdruck", [](int) { testPrint(); }),
+      action("Hitze-Diagnose", [](int) { heatDiagnosis(); }),
       action("Papier vorschieben", [](int) { feedPaper(); }),
       action("Letztes Bild drucken", [](int) { printer::reprintLast(); toast("Letztes Bild"); }),
       action("Drucker suchen", [](int) {

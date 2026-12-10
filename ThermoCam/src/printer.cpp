@@ -523,6 +523,13 @@ static bool runV5G(const tp::Raster& r, const Job& j) {
   p.blackening = g_tiny ? (uint8_t)std::max(1, std::min(5, (int)j.density)) : 3;
   p.energy = g_tiny ? 20000 : 10000;
   p.speed = j.speed;
+  if (j.raw) {
+    p.blackening = j.rawBlack;
+    p.energy = j.rawEnergy;
+    p.density = j.rawF2;
+    p.textMode = j.textMode;
+    p.plain = j.plain;
+  }
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
   // Kurz auf Statusmeldungen (Papier leer etc.) warten

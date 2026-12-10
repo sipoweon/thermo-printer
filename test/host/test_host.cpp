@@ -130,6 +130,20 @@ int main() {
     for (size_t i = 0; i + 1 < job.size(); ++i)
       if (job[i] == 0x51 && job[i + 1] == 0x78 && job[i + 2] == 0xA2 && job[i + 4] == 0x30) ++rows;
     expectTrue("v5g job row count", rows == 2);
+    // "tiny"-Folge wie TiMini-Print: A4 zuerst, kein A6-Lattice, einmal A3 am Ende, Textmodus
+    tp::v5g::JobParams tj;
+    tj.plain = true;
+    tj.textMode = true;
+    tj.blackening = 5;
+    tj.energy = 20000;
+    const std::string th = hex(tp::v5g::buildJob(r, tj));
+    expectTrue("tiny job starts with blackening 5", th.rfind("5178A4000100" "35", 0) == 0);
+    expectTrue("tiny job has no lattice", th.find("5178A600") == std::string::npos);
+    expectTrue("tiny job energy 20000", th.find("5178AF000200204E") != std::string::npos);
+    expectTrue("tiny job text mode", th.find("5178BE000100" "01") != std::string::npos);
+    expectTrue("tiny job ends with single dev state",
+               th.substr(th.size() - 18) == "5178A30001000000FF" &&
+                   th.substr(th.size() - 36, 18) != "5178A30001000000FF");
 
     tp::Bytes ras = tp::v5x::packRaster(r);
     expectTrue("v5x raster size", ras.size() == 96 && ras[0] == 0x01);
