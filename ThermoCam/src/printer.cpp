@@ -91,7 +91,7 @@ static std::string upper(const std::string& s) {
 }
 
 // Familie "tiny" laut TiMini-Print (App "Tiny Print", z. B. SC03h, X6h, GB03): gleicher
-// Paketrahmen und gleiche Bildzeilen wie V5G, aber die Energie (AF) regelt die Hitze. Der
+// Paketrahmen und gleiche Bildzeilen wie V5G, die Helligkeit über die Schwärzung (A4). Der
 // Bluetooth-Name trägt oft noch eine Kennung dahinter ("SC03h-429D").
 static bool isTinyName(const std::string& name) {
   static const char* kPrefixes[] = {"SC03", "SC04", "SC05", "FC02",  "X2H",   "X5H",  "X6H",
@@ -513,18 +513,15 @@ static void autoConnect() {
 // Befehle – F2 (Dichte, 50/180/aus), AF (Energie 3000/30000), A4, das Tempo (BD 8/60) und den
 // Textmodus (BE 01), gemessen mit einem Diagnosedruck. Geschickt werden deshalb immer die Werte
 // der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000.
-// Drucker der Familie "tiny" (SC03h …) regeln die Hitze über die Energie (AF). Ihre App nimmt
-// 20000, das ist hier Stufe 3; F2 kennen sie nicht und bekommen es nicht.
-static uint16_t tinyEnergy(int density) {
-  static const uint16_t kEnergy[5] = {8000, 14000, 20000, 26000, 32000};
-  return kEnergy[std::max(1, std::min(5, density)) - 1];
-}
-
+// Drucker der Familie "tiny" (SC03h …): TiMini-Print stellt bei ihnen die Helligkeit über die
+// Schwärzung (A4, Stufe 1–5) ein, die Energie bleibt fest auf dem Wert der App (20000). Ein
+// Testdruck mit AF 8000…32000 bei fester Schwärzung 3 sah in allen Stufen gleich aus. F2 kennen
+// sie nicht und bekommen es nicht.
 static bool runV5G(const tp::Raster& r, const Job& j) {
   tp::v5g::JobParams p;
   p.density = g_tiny ? 0 : 180;
-  p.blackening = 3;
-  p.energy = g_tiny ? tinyEnergy(j.density) : 10000;
+  p.blackening = g_tiny ? (uint8_t)std::max(1, std::min(5, (int)j.density)) : 3;
+  p.energy = g_tiny ? 20000 : 10000;
   p.speed = j.speed;
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;

@@ -167,9 +167,10 @@ gar nicht gesendet) noch `AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Mo
 der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Drucker verbunden,
 zählt die Protokollwahl im Menü Drucker (nur „V5X“ schaltet die Dichte frei).
 Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker. Bei
-Tiny-Druckern (Name beginnt mit SC03, SC04, SC05, FC02, X2H, GB0…, GT0… u. a.) wird statt
-`F2` die Energie `AF` gesetzt: Stufe 1–5 = 8000 / 14000 / 20000 / 26000 / 32000
-(20000 ist der Wert der Hersteller-App).
+Tiny-Druckern (Name beginnt mit SC03, SC04, SC05, FC02, X2H, GB0…, GT0… u. a.) geht sie als
+Schwärzung `A4` (Stufe 1–5 = 0x31–0x35) an den Drucker, wie bei TiMini-Print; die Energie
+`AF` bleibt fest auf 20000 (Wert der Hersteller-App), `F2` entfällt. Ein erster Versuch über
+die Energie (8000–32000) hat am SC03h nichts verändert.
 
 Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
 Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
@@ -454,8 +455,8 @@ Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
   benutzen.
 
 **Tiny** (z. B. SC03h, FC02, X2H, GB01–GB06): dieselben Pakete wie V5G (Präfix `51 78`,
-gleiche Bitreihenfolge), die Kamera zeigt deshalb „V5G“ an. Unterschied: Die Hitze kommt
-allein über die Energie `AF`, `F2` wird weggelassen. Erkannt wird die Familie am
+gleiche Bitreihenfolge), die Kamera zeigt deshalb „V5G“ an. Unterschied: Die Druckdichte
+geht als Schwärzung `A4`, die Energie `AF` bleibt fest auf 20000, `F2` wird weggelassen. Erkannt wird die Familie am
 Bluetooth-Namen. TiMini-Print führt diese Drucker mit Vorliebe für klassisches Bluetooth
 (SPP), das der ESP32-S3 nicht kann; gedruckt wird über BLE.
 
