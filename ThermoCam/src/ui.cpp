@@ -82,6 +82,8 @@ static bool g_dirty = true;
 // Kamera-Ansicht
 static float g_lo = 0, g_hi = 255;  // geglättete Auto-Level-Werte
 static bool g_controls = false;     // Bedienelemente eingeblendet (Start im Vollbild)
+static uint32_t g_controlsAt = 0;   // letzte Berührung im Sucher: nach CONTROLS_HIDE_MS Vollbild
+static constexpr uint32_t CONTROLS_HIDE_MS = 2000;
 static bool g_shootRequest = false;
 static bool g_shotRemote = false;   // vom Handy ausgelöst: Licht blitzt kurz als Bestätigung
 static uint32_t g_freezeUntil = 0;  // nach dem Auslösen kurz Standbild
@@ -131,6 +133,7 @@ static void applyLightSetting() {
 
 static void goCamera() {
   g_screen = Screen::Camera;
+  g_controlsAt = millis();
   g_dirty = true;
   settings::markDirty();
   applyLightSetting();
@@ -624,15 +627,19 @@ static void drawTitle(const char* title) {
 static bool titleBackHit(int x, int y) { return y < TITLE_H && x < 130; }
 
 // --------------------------------------------------------------- Menü ----
-enum class Kind : uint8_t { Header, Value, Toggle, Action };
+// Value = Zahl mit − / +, Choice = Auswahl aus einer Liste (Text)
+enum class Kind : uint8_t { Header, Value, Choice, Toggle, Action };
 struct MenuItem {
   Kind kind;
   const char* label;
-  std::function<String()> value;     // Value/Toggle: Anzeige
-  std::function<void(int)> change;   // Value: ±1; Toggle/Action: ausführen
+  std::function<String()> value;     // Value/Choice/Toggle: Anzeige
+  std::function<void(int)> change;   // Value: ±1; Choice: Eintrag wählen; Toggle/Action: ausführen
   bool look = false;                 // gehört zum aktuellen Look
   std::function<bool()> enabled;     // gesperrt, wenn false (nullptr = immer frei)
   const char* lockedMsg = nullptr;   // Hinweis beim Antippen eines gesperrten Eintrags
+  int nOpts = 0;                     // Choice: Anzahl Einträge
+  std::function<String(int)> opt;    // Choice: Text eines Eintrags
+  std::function<int()> sel;          // Choice: gewählter Eintrag
 };
 static bool locked(const MenuItem& it) { return it.enabled && !it.enabled(); }
 
@@ -707,19 +714,35 @@ static void shutdown() {
 }
 
 static MenuItem header(const char* t) { return {Kind::Header, t, nullptr, nullptr}; }
+static MenuItem choice(const char* t, int n, std::function<String(int)> opt, std::function<int()> sel,
+                       std::function<void(int)> pick) {
+  MenuItem m{Kind::Choice, t, nullptr, pick};
+  m.nOpts = n;
+  m.opt = opt;
+  m.sel = sel;
+  m.value = [opt, sel] { return opt(sel()); };
+  return m;
+}
+
+// Auslöseton wählen und gleich vorspielen
+static void pickSound(int i) {
+  S().shutterSound = (uint8_t)i;
+  sound::select(i);
+  if (i && !sound::busy()) {
+    board::setSpeaker(true);  // wird in loop() wieder stumm geschaltet
+    g_speakerOn = true;
+    sound::shutter();
+  }
+}
 static MenuItem action(const char* t, std::function<void(int)> f) { return {Kind::Action, t, nullptr, f}; }
 
 static void buildCats();
 static void buildMenu() {
   g_items = {
       header("Look"),
-      {Kind::Value, "Look", [] { return String(LK().name); }, [](int d) { switchLook(d); }},
-      {Kind::Value, "Dither", [] { return String(img::ditherName(LK().dither)); },
-       [](int d) {
-         img::Dither n = LK().dither;
-         cycle(n, d, (int)img::Dither::COUNT);
-         settings::setDither(LK(), n);
-       }, true},
+      choice("Look", kLooks, [](int i) { return String(S().looks[i].name); },
+             [] { return (int)(S().preset % kLooks); },
+             [](int i) { S().preset = (uint8_t)i; }),
       {Kind::Value, "Brightness", [] { return signedStr(LK().brightness); },
        [](int d) { clampAdd(LK().brightness, d, -5, 5); }, true},
       {Kind::Value, "Contrast", [] { return signedStr(LK().contrast); },
@@ -747,14 +770,15 @@ static void buildMenu() {
       header("Image & Print"),
       {Kind::Value, "Exposure", [] { return settings::exposureText(S().exposure); },
        [](int d) { clampAdd(S().exposure, d, EV_MIN, EV_MAX); }},
-      {Kind::Value, "Format", [] { return String(settings::formatName(S().format, S().orient)); },
-       [](int d) { cycle(S().format, d, (int)Format::COUNT); }},
+      choice("Format", (int)Format::COUNT,
+             [](int i) { return String(settings::formatName((Format)i, S().orient)); },
+             [] { return (int)S().format; }, [](int i) { S().format = (Format)i; }),
       {Kind::Value, "Print density",
        [] { return printer::densityAdjustable() ? String(S().density) : String("auto"); },
        [](int d) { clampAddU(S().density, d, 1, 5); }, false, [] { return printer::densityAdjustable(); },
        "Set by the printer itself"},
-      {Kind::Value, "Print speed", [] { return String(settings::speedName(S().speed)); },
-       [](int d) { cycle(S().speed, d, (int)Speed::COUNT); }},
+      choice("Print speed", (int)Speed::COUNT, [](int i) { return String(settings::speedName((Speed)i)); },
+             [] { return (int)S().speed; }, [](int i) { S().speed = (Speed)i; }),
       {Kind::Value, "Tear-off margin", [] { return String(S().feedRows) + " px"; },
        [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
       {Kind::Toggle, "Zoom 2x", [] { return onOff(S().zoom); }, [](int) { S().zoom = !S().zoom; }},
@@ -762,27 +786,25 @@ static void buildMenu() {
       {Kind::Toggle, "Upside down", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
 
       header("Camera"),
-      {Kind::Value, "Orientation", [] { return String(settings::orientName(S().orient)); },
-       [](int d) { cycle(S().orient, d, (int)Orient::COUNT); }},
-      {Kind::Toggle, "Shutter sound", [] { return onOff(S().shutterSound); },
-       [](int) { S().shutterSound = !S().shutterSound; }},
-      {Kind::Value, "Light", [] { return String(settings::lightName(S().light)); },
-       [](int d) { cycle(S().light, d, (int)Light::COUNT); }},
+      choice("Orientation", (int)Orient::COUNT, [](int i) { return String(settings::orientName((Orient)i)); },
+             [] { return (int)S().orient; }, [](int i) { S().orient = (Orient)i; }),
+      choice("Shutter sound", sound::kCount, [](int i) { return String(sound::name(i)); },
+             [] { return std::min<int>(S().shutterSound, sound::kCount - 1); }, pickSound),
+      choice("Light", (int)Light::COUNT, [](int i) { return String(settings::lightName((Light)i)); },
+             [] { return (int)S().light; }, [](int i) { S().light = (Light)i; }),
       {Kind::Value, "Display brightness", [] { return String(S().lcdLevel); },
        [](int d) {
          clampAddU(S().lcdLevel, d, 1, 10);
          board::setBacklight(S().lcdLevel);
        }},
-      {Kind::Value, "Camera clock", [] { return String(S().camMhz) + " MHz"; },
-       [](int d) {  // Kamera startet in serviceWeb() neu
-         int i = settings::camMhzIndex(S().camMhz) + d;
-         S().camMhz = kCamMhz[std::max(0, std::min(kCamMhzCount - 1, i))];
-       }},
+      // Kamera startet in serviceWeb() neu
+      choice("Camera clock", kCamMhzCount, [](int i) { return String(kCamMhz[i]) + " MHz"; },
+             [] { return settings::camMhzIndex(S().camMhz); }, [](int i) { S().camMhz = kCamMhz[i]; }),
       action("Power off", [](int) { shutdown(); }),
 
       header("SD card"),
-      {Kind::Value, "Save", [] { return String(settings::sdSaveName(S().sdSave)); },
-       [](int d) { cycle(S().sdSave, d, (int)SdSave::COUNT); }},
+      choice("Save", (int)SdSave::COUNT, [](int i) { return String(settings::sdSaveName((SdSave)i)); },
+             [] { return (int)S().sdSave; }, [](int i) { S().sdSave = (SdSave)i; }),
       action("Check card", [](int) {
         storage::recheck();
         toast("Looking for SD card");
@@ -798,8 +820,9 @@ static void buildMenu() {
         g_printersBack = Screen::List;
         g_screen = Screen::Printers;
       }),
-      {Kind::Value, "Protocol", [] { return String(settings::protoName(S().protocol)); },
-       [](int d) { cycle(S().protocol, d, (int)ProtoChoice::COUNT); }},
+      choice("Protocol", (int)ProtoChoice::COUNT,
+             [](int i) { return String(settings::protoName((ProtoChoice)i)); },
+             [] { return (int)S().protocol; }, [](int i) { S().protocol = (ProtoChoice)i; }),
       action("Forget printer", [](int) { printer::forget(); }),
   };
   buildCats();
@@ -844,10 +867,7 @@ static String cardSub(int i) {
   if (i == 0) return web::active() ? "Wi-Fi on" : "QR code";
   const String t = g_cats[i - 1].title;
   const Settings& s = S();
-  if (t == "Look") {
-    if (!strcmp(LK().name, img::ditherName(LK().dither))) return LK().name;
-    return String(LK().name) + " · " + img::ditherName(LK().dither);
-  }
+  if (t == "Look") return LK().name;
   if (t == "Image & Print") {
     String r = settings::formatName(s.format, s.orient);
     if (s.exposure) {
@@ -968,6 +988,7 @@ static void listTap(int x, int y) {
       settings::markDirty();
       break;
     case Kind::Value:
+    case Kind::Choice:
       g_editIdx = i;
       g_screen = Screen::Edit;
       break;
@@ -981,10 +1002,64 @@ static int editBtnH() { return VW() > VH() ? 46 : 64; }
 static int editBtnY() { return VH() - 70 - editBtnH(); }  // hochkant 150, quer 124
 static int editDoneY() { return VH() - 50; }
 
+// ---- Auswahl aus einer Liste (Text-Werte): Eintrag antippen wählt ihn ----
+static constexpr int CH_TOP = TITLE_H + 6;
+static int choiceRowH(int n) { return std::max(30, std::min(44, (VH() - 6 - CH_TOP) / std::max(1, n))); }
+
+static void drawChoice(const MenuItem& it) {
+  const int n = it.nOpts, rh = choiceRowH(n), cur = it.sel();
+  for (int i = 0; i < n; ++i) {
+    const int y = CH_TOP + i * rh;
+    const bool on = i == cur;
+    canvas.fillRoundRect(14, y + 2, VW() - 28, rh - 4, 10, on ? C_BAR2 : C_BAR);
+    canvas.setFont(F_MED);
+    canvas.setTextDatum(lgfx::textdatum_t::middle_left);
+    canvas.setTextColor(on ? C_ACCENT : C_TEXT);
+    canvas.drawString(it.opt(i).c_str(), 28, y + rh / 2);
+    if (on) {  // Haken
+      const int hx = VW() - 40, hy = y + rh / 2;
+      for (int d = 0; d < 3; ++d) {
+        canvas.drawLine(hx - 6, hy + d - 1, hx - 2, hy + 3 + d, C_ACCENT);
+        canvas.drawLine(hx - 2, hy + 3 + d, hx + 6, hy - 5 + d, C_ACCENT);
+      }
+    }
+  }
+  // Erklärung darunter, wenn Platz ist (hochkant)
+  if (const char* h = hintFor(it.label)) {
+    const int y0 = CH_TOP + n * rh + 10;
+    if (y0 + 34 <= VH() - 8) {
+      canvas.setFont(F_SMALL);
+      canvas.setTextColor(C_DIM);
+      canvas.setTextDatum(lgfx::textdatum_t::top_center);
+      const char* nl = strchr(h, '\n');
+      if (!nl) {
+        canvas.drawString(h, VW() / 2, y0);
+      } else {
+        canvas.drawString(String(h).substring(0, nl - h).c_str(), VW() / 2, y0);
+        canvas.drawString(nl + 1, VW() / 2, y0 + 16);
+      }
+    }
+  }
+  drawTitle(it.label);
+}
+
+static void choiceTap(MenuItem& it, int y) {
+  if (y < CH_TOP) return;
+  const int i = (y - CH_TOP) / choiceRowH(it.nOpts);
+  if (i < 0 || i >= it.nOpts) return;
+  it.change(i);
+  settings::markDirty();
+  g_dirty = true;
+}
+
 static void drawEdit() {
   canvas.fillScreen(C_BG);
   if (g_editIdx < 0 || g_editIdx >= (int)g_items.size()) return;
   const MenuItem& it = g_items[g_editIdx];
+  if (it.kind == Kind::Choice) {
+    drawChoice(it);
+    return;
+  }
   const int cx = VW() / 2, by = editBtnY(), dy = editDoneY();
   canvas.setTextDatum(lgfx::textdatum_t::middle_center);
   // Wert groß
@@ -1027,6 +1102,12 @@ static void drawEdit() {
 
 static void editTap(int x, int y) {
   const int cx = VW() / 2, by = editBtnY();
+  const bool isChoice = g_editIdx >= 0 && g_editIdx < (int)g_items.size() &&
+                        g_items[g_editIdx].kind == Kind::Choice;
+  if (isChoice && !titleBackHit(x, y)) {
+    choiceTap(g_items[g_editIdx], y);
+    return;
+  }
   if (titleBackHit(x, y) || (y >= editDoneY() - 6 && x > cx - 80 && x < cx + 80)) {
     g_screen = Screen::List;
     settings::markDirty();
@@ -1612,6 +1693,11 @@ static void renderCameraFrame(camera_fb_t* fb) {
 
 static void shoot(camera_fb_t*& fb) {
   const Settings& s = settings::get();
+  static bool firstShot = true;
+  if (firstShot) {
+    firstShot = false;
+    Serial.printf("[boot] erstes Foto nach %lu ms\n", (unsigned long)millis());
+  }
   if (s.light == Light::Flash) {
     cam::release(fb);
     board::setLight(true);
@@ -1765,6 +1851,7 @@ static void handleTouchEvents() {
     const TouchEvent e = g_touchEv[i];
     g_dirty = true;
     if (g_screen == Screen::Camera) {
+      g_controlsAt = millis();
       if (!e.swipe) cameraTap(e.x, e.y, e.downAt);
       else if (abs(e.dx) > 30 || abs(e.dy) > 30) cameraSwipe(e.dx, e.dy);
       applyLightSetting();
@@ -1871,6 +1958,8 @@ void loop() {
     prevWait = wait;
     g_lastFrameUs = t0;
     const bool frozen = millis() < g_freezeUntil;
+    // Bedienelemente nach 2 s ohne Berührung ausblenden (Vollbild)
+    if (g_controls && !g_touchDown && millis() - g_controlsAt > CONTROLS_HIDE_MS) g_controls = false;
     if (g_shootRequest && fb) {
       g_shootRequest = false;
       shoot(fb);
@@ -1891,6 +1980,11 @@ void loop() {
     t0 = micros();
     pushCanvas();
     g_tPush += micros() - t0;
+    static bool firstFrame = true;
+    if (firstFrame && fb) {
+      firstFrame = false;
+      Serial.printf("[boot] erstes Sucherbild nach %lu ms\n", (unsigned long)millis());
+    }
     ++g_tN;
     sampleTouch();
 
@@ -1940,6 +2034,8 @@ void loop() {
     delay(15);
   }
 
+  // Auslöseton am Handy geändert: neu vorberechnen (nicht während er spielt)
+  if (sound::selected() != S().shutterSound && !sound::busy()) sound::select(S().shutterSound);
   // Verstärker nach dem Auslöseton wieder stumm (I2C nur aus diesem Task)
   if (g_speakerOn && !sound::busy()) {
     board::setSpeaker(false);

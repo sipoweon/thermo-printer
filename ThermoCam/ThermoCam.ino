@@ -16,8 +16,14 @@
 
 void setup() {
   Serial.begin(115200);
-  delay(50);
-  Serial.println("\n[ThermoCam] Start");
+  // Startgrund: zweimal hintereinander POWERON heißt, der Start lief doppelt
+  static const char* const kReason[] = {"?",     "POWERON", "EXT",   "SW",  "PANIC", "INT_WDT",
+                                        "TASK_WDT", "WDT",   "DEEPSLEEP", "BROWNOUT", "SDIO",
+                                        "USB",   "JTAG",    "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
+  const int r = (int)esp_reset_reason();
+  Serial.printf("\n[ThermoCam] Start (%s) nach %lu ms\n",
+                r >= 0 && r < (int)(sizeof kReason / sizeof *kReason) ? kReason[r] : "?",
+                (unsigned long)millis());
 
   settings::load();
   board::begin();  // hält die Versorgung (Akku) und schaltet den Lautsprecher stumm
@@ -35,8 +41,10 @@ void setup() {
   lcd.setRotation(0);
   board::setBacklight(settings::get().lcdLevel);
 
+  Serial.printf("[boot] Display an nach %lu ms\n", (unsigned long)millis());
   const bool camOk = cam::begin(settings::get().camMhz);
-  sound::begin();  // Auslöseton (I2S), Verstärker bleibt bis zum Ton stumm
+  Serial.printf("[boot] Kamera bereit nach %lu ms\n", (unsigned long)millis());
+  sound::begin(settings::get().shutterSound);  // Auslöseton (I2S), Verstärker bleibt stumm
   printer::begin();
   web::begin();
   ui::begin(camOk);

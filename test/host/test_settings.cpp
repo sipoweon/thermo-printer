@@ -24,7 +24,7 @@ int main(){
     CHECK(s.looks[2].dither==img::Dither::BlueNoise && s.looks[2].contrast==5); CHECK(s.looks[3].dither==img::Dither::Halftone);
     CHECK(s.preset==2); CHECK(s.format==Format::Wide); CHECK(s.density==4); CHECK(s.feedRows==60); CHECK(s.speed==Speed::Slow);
     CHECK(s.light==Light::Flash); CHECK(s.lcdLevel==6); CHECK(!strcmp(s.printerAddr,"AA:BB")); CHECK(!strcmp(s.printerName,"MX06"));
-    CHECK(s.sdSave==SdSave::Photo); CHECK(s.exposure==-2); CHECK(s.orient==Orient::Hoch); CHECK(!s.shutterSound); CHECK(s.camMhz==16); CHECK(!s.zoom);
+    CHECK(s.sdSave==SdSave::Photo); CHECK(s.exposure==0); CHECK(s.orient==Orient::Hoch); CHECK(!s.shutterSound); CHECK(s.camMhz==16); CHECK(!s.zoom);
     // gespeichert im neuen Aufbau und wieder lesbar
     settings::save(); CHECK(g_nvsBlob.size()==sizeof(Settings)); reset(); settings::load(); CHECK(settings::get().preset==2 && settings::get().looks[2].contrast==5);
   }
@@ -34,7 +34,8 @@ int main(){
     put(o); reset(); settings::load(); puts("B"); dump(); auto&s=settings::get();
     CHECK(s.looks[1].dither==img::Dither::Stucki && !strcmp(s.looks[1].name,"Stucki") && s.looks[1].brightness==2);
     CHECK(s.looks[3].dither==img::Dither::Halftone);
-    CHECK(!strcmp(s.looks[2].name,"Mein Look") && s.looks[2].dither==img::Dither::Stucki && s.looks[2].gamma10==15);
+    // feste Looks: Platz 2 ist Blue Noise, die Tonwerte des eigenen Looks bleiben
+    CHECK(!strcmp(s.looks[2].name,"Blue Noise") && s.looks[2].dither==img::Dither::BlueNoise && s.looks[2].gamma10==15);
     CHECK(s.preset==2); CHECK(s.format==Format::Screen); CHECK(s.orient==Orient::Quer);
   }
   { // C: sehr alter, kurzer Block (v7, vor Belichtung/Ausrichtung) -> Standardwerte hinten
@@ -47,10 +48,12 @@ int main(){
   { // D: kaputt / unbekannte Version -> Werkseinstellungen
     S13 o{}; o.version=3; put(o); reset(); settings::load(); CHECK(settings::get().version==14 && !strcmp(settings::get().looks[1].name,"Stucki"));
   }
-  { // E: v14 mit deutschen Werksnamen -> englischer Rastername, eigener Name bleibt
-    Settings n; snprintf(n.looks[3].name,sizeof n.looks[3].name,"Halbton"); snprintf(n.looks[0].name,sizeof n.looks[0].name,"Halbton");
+  { // E: v14 mit eigenen Namen/Rastern -> feste Looks, Tonwerte bleiben; Belichtung startet bei 0
+    Settings n; snprintf(n.looks[3].name,sizeof n.looks[3].name,"Halbton"); snprintf(n.looks[0].name,sizeof n.looks[0].name,"Mein Look");
+    n.looks[0].dither=img::Dither::Bayer; n.looks[0].contrast=4; n.exposure=-1; n.shutterSound=3;
     g_nvsBlob.assign((const uint8_t*)&n,(const uint8_t*)&n+sizeof n); reset(); settings::load(); auto&s=settings::get();
-    CHECK(!strcmp(s.looks[3].name,"Halftone")); CHECK(!strcmp(s.looks[0].name,"Halbton"));
+    CHECK(!strcmp(s.looks[3].name,"Halftone")); CHECK(!strcmp(s.looks[0].name,"Atkinson") && s.looks[0].dither==img::Dither::Atkinson && s.looks[0].contrast==4);
+    CHECK(s.exposure==0); CHECK(s.shutterSound==3);
   }
   printf("Migration: %d Fehler\n",fails); return fails!=0;
 }

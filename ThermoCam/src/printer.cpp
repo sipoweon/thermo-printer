@@ -642,7 +642,18 @@ static Job* cloneLast() {
 }
 
 // ----------------------------------------------------------------- Task ----
+static volatile bool g_bleReady = false;
+
 static void task(void*) {
+  // Bluetooth hier starten statt in begin(): Das dauert, und setup() soll schnell zum
+  // Sucherbild kommen
+  const uint32_t t0 = millis();
+  NimBLEDevice::init("ThermoCam");
+  NimBLEDevice::setMTU(517);
+  NimBLEDevice::setPower(9);
+  g_bleReady = true;
+  Serial.printf("[boot] Bluetooth bereit nach %lu ms (Start %lu ms)\n", (unsigned long)millis(),
+                (unsigned long)(millis() - t0));
   uint32_t nextTry = 0;
   for (;;) {
     if (g_cmdShutdown) {  // Ausschalten: Funk aus, Task bleibt stehen
@@ -721,9 +732,6 @@ static void task(void*) {
 void begin() {
   g_jobs = xQueueCreate(cfg::JOB_QUEUE_LEN, sizeof(Job*));
   g_notes = xQueueCreate(24, sizeof(Note));
-  NimBLEDevice::init("ThermoCam");
-  NimBLEDevice::setMTU(517);
-  NimBLEDevice::setPower(9);
   xTaskCreatePinnedToCore(task, "printer", 12288, nullptr, 3, nullptr, 0);
 }
 
@@ -779,9 +787,11 @@ bool shutdown(uint32_t timeoutMs) {
   g_cmdShutdown = true;
   // Ohne Drucker hängt der Task sonst bis zu 10 s im Verbindungsversuch (6 s) und in der
   // Suche (4 s): beides sofort abbrechen
-  if (g_client && !g_connected) g_client->cancelConnect();
-  NimBLEScan* s = NimBLEDevice::getScan();
-  if (s && s->isScanning()) s->stop();
+  if (g_bleReady) {
+    if (g_client && !g_connected) g_client->cancelConnect();
+    NimBLEScan* s = NimBLEDevice::getScan();
+    if (s && s->isScanning()) s->stop();
+  }
   while (!g_down && millis() - t0 < timeoutMs) delay(20);
   Serial.printf("[printer] Bluetooth %s (%u ms)\n", g_down ? "aus" : "lässt sich nicht abschalten",
                 (unsigned)(millis() - t0));

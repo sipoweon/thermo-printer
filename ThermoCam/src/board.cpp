@@ -297,6 +297,11 @@ static bool armUlpWake() {
     if (longEnough) {
       Serial.println("[board] mit dem Auslöser eingeschaltet");
       Serial.flush();
+      // Geschaltete 3V3-Schiene schon jetzt einschalten: Das Laden ihrer Kondensatoren setzt
+      // den ESP32 ohnehin zurück (POWERON). Später in begin() gäbe das einen zweiten
+      // kompletten Start. Kommt kein Reset, startet esp_restart() neu.
+      if (g_awOk) awBit(REG_OUT0 + cfg::AW_POWER / 8, cfg::AW_POWER % 8, true);
+      delay(30);
       esp_restart();
     }
   }

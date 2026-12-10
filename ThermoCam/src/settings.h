@@ -19,8 +19,9 @@ enum class SdSave : uint8_t { Off = 0, Photo, Both, COUNT };
 // Quer = gegen den Uhrzeigersinn gedreht (Oberkante zeigt nach links).
 enum class Orient : uint8_t { Hoch = 0, Quer, COUNT };
 
-// Ein "Look" = alle Einstellungen, die das Aussehen des Bildes bestimmen.
-// Vier Looks werden am Handy festgelegt und an der Kamera mit ‹ › gewechselt.
+// Ein "Look" = eines der vier Rasterverfahren mit seinen Tonwert-Einstellungen. Raster und
+// Name stehen fest (kLookDither), einstellbar sind Helligkeit, Kontrast, Gamma, Schärfe und
+// Auto-Kontrast. An der Kamera wird mit ‹ › gewechselt.
 struct Look {
   char name[16];
   img::Dither dither;
@@ -31,13 +32,15 @@ struct Look {
   bool autoLevel;
 };
 constexpr int kLooks = 4;
+constexpr img::Dither kLookDither[kLooks] = {img::Dither::Atkinson, img::Dither::Stucki,
+                                             img::Dither::BlueNoise, img::Dither::Halftone};
 
 // Ab v14. Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
 struct Settings {
   uint8_t version = 14;
   Format format = Format::Screen;
   Look looks[kLooks] = {
-      // Namen = Rasterverfahren; wechselt das Raster, wandert der Name mit (setDither)
+      // Name = Rasterverfahren (fest, siehe kLookDither)
       {"Atkinson", img::Dither::Atkinson, 0, 1, 12, 1, true},
       {"Stucki", img::Dither::Stucki, 0, 2, 12, 1, true},
       {"Blue Noise", img::Dither::BlueNoise, 0, 3, 11, 2, true},
@@ -56,9 +59,9 @@ struct Settings {
   uint8_t printerAddrType = 0;
   char printerName[24] = "";
   SdSave sdSave = SdSave::Both;
-  int8_t exposure = 0;           // Belichtungskorrektur in Blenden, -3..+3
+  int8_t exposure = 0;           // Belichtungskorrektur in Blenden, -3..+3 (Start immer 0)
   Orient orient = Orient::Quer;
-  bool shutterSound = true;
+  uint8_t shutterSound = 1;      // Auslöseton: 0 = aus, sonst Nummer in sound::name()
   uint8_t camMhz = 20;           // Kameratakt (8, 10, 16 oder 20 MHz)
   bool zoom = false;             // 2x: mittleres Viertel des Kamerabilds (nach dem Start aus)
   uint8_t reserved0 = 0;         // frei (kurz "externer Auslöser", jetzt immer an)
@@ -72,11 +75,7 @@ namespace settings {
 Settings& get();
 inline Look& look(Settings& s) { return s.looks[s.preset % kLooks]; }
 inline const Look& look(const Settings& s) { return s.looks[s.preset % kLooks]; }
-void setLookName(Look& l, const char* name);  // kürzt UTF-8-sicher
-// Raster setzen. Heißt der Look noch wie sein Raster (nicht selbst benannt), heißt er danach
-// wie das neue Raster.
-void setDither(Look& l, img::Dither d);
-// Bildeinstellungen des Looks auf Werkswerte (Raster, Helligkeit, Kontrast, ...). Name bleibt.
+// Tonwert-Einstellungen des Looks auf Werkswerte (Helligkeit, Kontrast, Gamma, ...)
 void resetLook(Settings& s, int index);
 void load();
 void save();          // sofort speichern

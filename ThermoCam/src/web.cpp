@@ -17,6 +17,7 @@
 #include "printer.h"
 #include "protocol.h"
 #include "settings.h"
+#include "sound.h"
 #include "storage.h"
 #include "web_icon.h"
 #include "web_page.h"
@@ -56,13 +57,12 @@ struct Field {
   const char* unit;
   bool isBool;
   const char* (*optName)(int);  // Auswahlliste, sonst nullptr
-  bool isText;                  // Textfeld (nur der Look-Name)
+  bool isText;                  // Textfeld (zurzeit keins)
   int (*get)(const Settings&);
   void (*set)(Settings&, int);
 };
 
 static const char* fmtName(int i) { return settings::formatName((Format)i, settings::get().orient); }
-static const char* dithName(int i) { return img::ditherName((img::Dither)i); }
 static const char* lightName(int i) { return settings::lightName((Light)i); }
 static const char* protoName(int i) { return settings::protoName((ProtoChoice)i); }
 static const char* speedName(int i) { return settings::speedName((Speed)i); }
@@ -74,6 +74,7 @@ static const char* camClkName(int i) {
 static const char* zoomName(int i) { return i ? "2×" : "1×"; }
 static const char* orientName(int i) { return settings::orientName((Orient)i); }
 static const char* lookName(int i) { return settings::get().looks[i].name; }
+static const char* soundName(int i) { return sound::name(i); }
 static Look& L(Settings& s) { return settings::look(s); }
 static const Look& L(const Settings& s) { return settings::look(s); }
 
@@ -81,9 +82,6 @@ static const Look& L(const Settings& s) { return settings::look(s); }
 static const Field kFields[] = {
     {"preset", "Active look", "Looks", 0, kLooks - 1, 1, 0, "", false, lookName, false,
      [](const Settings& s) { return (int)s.preset; }, [](Settings& s, int v) { s.preset = (uint8_t)v; }},
-    {"name", "Name", "Looks", 0, 0, 0, 0, "", false, nullptr, true, nullptr, nullptr},
-    {"dither", "Dither", "Looks", 0, (int)img::Dither::COUNT - 1, 1, 0, "", false, dithName, false,
-     [](const Settings& s) { return (int)L(s).dither; }, [](Settings& s, int v) { settings::setDither(L(s), (img::Dither)v); }},
     {"brightness", "Brightness", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
      [](const Settings& s) { return (int)L(s).brightness; }, [](Settings& s, int v) { L(s).brightness = (int8_t)v; }},
     {"contrast", "Contrast", "Looks", -5, 5, 1, 0, "", false, nullptr, false,
@@ -118,8 +116,9 @@ static const Field kFields[] = {
 
     {"orient", "Orientation", "Camera", 0, (int)Orient::COUNT - 1, 1, 0, "", false, orientName, false,
      [](const Settings& s) { return (int)s.orient; }, [](Settings& s, int v) { s.orient = (Orient)v; }},
-    {"sound", "Shutter sound", "Camera", 0, 1, 1, 0, "", true, nullptr, false,
-     [](const Settings& s) { return (int)s.shutterSound; }, [](Settings& s, int v) { s.shutterSound = v != 0; }},
+    {"sound", "Shutter sound", "Camera", 0, sound::kCount - 1, 1, 0, "", false, soundName, false,
+     [](const Settings& s) { return std::min<int>(s.shutterSound, sound::kCount - 1); },
+     [](Settings& s, int v) { s.shutterSound = (uint8_t)v; }},
     {"light", "Light", "Camera", 0, (int)Light::COUNT - 1, 1, 0, "", false, lightName, false,
      [](const Settings& s) { return (int)s.light; }, [](Settings& s, int v) { s.light = (Light)v; }},
     {"lcd", "Display brightness", "Camera", 1, 10, 1, 0, "", false, nullptr, false,
@@ -271,8 +270,7 @@ static void hSet() {
   for (const Field& f : kFields) {
     if (k != f.key) continue;
     Settings& s = settings::get();
-    if (f.isText) settings::setLookName(settings::look(s), g_srv->arg("s").c_str());
-    else f.set(s, std::max<int>(f.min, std::min<int>(f.max, v)));
+    if (f.set) f.set(s, std::max<int>(f.min, std::min<int>(f.max, v)));
     settings::markDirty();
     break;
   }

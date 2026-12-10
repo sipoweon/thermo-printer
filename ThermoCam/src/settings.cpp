@@ -160,12 +160,14 @@ void load() {
     }
   }
   p.end();
-  g_settings.zoom = false;  // startet wie jede Kamera ohne Zoom
-  // Werksnamen aus der deutschen Oberfläche: Look heißt weiter wie sein Raster
-  for (Look& l : g_settings.looks) {
-    const bool old = (l.dither == img::Dither::Threshold && !strcmp(l.name, "Schwelle")) ||
-                     (l.dither == img::Dither::Halftone && !strcmp(l.name, "Halbton"));
-    if (old) snprintf(l.name, sizeof l.name, "%s", img::ditherName(l.dither));
+  g_settings.zoom = false;   // startet wie jede Kamera ohne Zoom
+  g_settings.exposure = 0;   // und ohne Belichtungskorrektur
+  // Vier feste Looks: Raster und Name je Platz vorgegeben (ältere Stände konnten beides
+  // ändern); die Tonwert-Einstellungen bleiben
+  for (int i = 0; i < kLooks; ++i) {
+    Look& l = g_settings.looks[i];
+    l.dither = kLookDither[i];
+    snprintf(l.name, sizeof l.name, "%s", img::ditherName(l.dither));
   }
 }
 
@@ -262,38 +264,7 @@ const char* protoName(ProtoChoice p) {
 
 void resetLook(Settings& s, int index) {
   if (index < 0 || index >= kLooks) return;
-  const Settings def;
-  Look& l = s.looks[index];
-  char name[sizeof l.name];
-  memcpy(name, l.name, sizeof name);
-  const bool own = strcmp(l.name, img::ditherName(l.dither)) != 0;  // selbst benannt
-  l = def.looks[index];
-  if (own) memcpy(l.name, name, sizeof name);  // sonst Werksname (= Raster)
-}
-
-void setDither(Look& l, img::Dither d) {
-  if (!strcmp(l.name, img::ditherName(l.dither))) snprintf(l.name, sizeof l.name, "%s", img::ditherName(d));
-  l.dither = d;
-}
-
-void setLookName(Look& l, const char* name) {
-  while (*name == ' ') ++name;
-  // Nur vollständige UTF-8-Zeichen übernehmen, die in den Puffer passen
-  size_t out = 0, i = 0;
-  while ((unsigned char)name[i] >= 0x20) {
-    const unsigned char c = (unsigned char)name[i];
-    size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
-    if (!len) break;  // ungültiges Zeichen
-    for (size_t k = 1; k < len; ++k)
-      if (((unsigned char)name[i + k] & 0xC0) != 0x80) len = 0;
-    if (!len || out + len > sizeof(l.name) - 1) break;
-    memcpy(l.name + out, name + i, len);
-    out += len;
-    i += len;
-  }
-  while (out > 0 && l.name[out - 1] == ' ') --out;
-  l.name[out] = 0;
-  if (!out) snprintf(l.name, sizeof l.name, "Look");
+  s.looks[index] = Settings().looks[index];
 }
 
 img::ProcParams procParams(const Settings& s, uint8_t lo, uint8_t hi) {

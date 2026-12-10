@@ -20,7 +20,7 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 
 - **Vorschau zeigt, was gedruckt wird:** Live-Bild wird mit derselben Pipeline wie der Druck
   gerastert und in Papier-/Tintenfarben angezeigt – im Vollbild. Die Kamera startet ohne
-  Bedienelemente, ein Tipp blendet sie ein.
+  Bedienelemente, ein Tipp blendet sie ein; nach 2 s ohne Berührung verschwinden sie wieder.
 - **Schnelles Auslösen:** Das Foto ist das gerade angezeigte Kamerabild (keine Umschaltung
   der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
   arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
@@ -28,16 +28,16 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Druckformate:** **Full** (Vollbild) wie das Display (6:5 quer gehalten, 384×454, Standard),
   **Square** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
   Streifen (384×908). Hochkant gehalten heißen sie 5:6 und 5:12.
-- **Sechs Rasterverfahren:** Atkinson (kontrastreich), Stucki (weiche Verläufe), Blue Noise
-  (gleichmäßig, ohne Muster), Halftone (runde Punkte wie im
-  Zeitungsdruck), Bayer (Kreuzraster), Threshold (reines Schwarzweiß).
+- **Vier Looks = vier Rasterverfahren:** Atkinson (kontrastreich), Stucki (weiche Verläufe),
+  Blue Noise (gleichmäßig, ohne Muster), Halftone (runde Punkte wie im Zeitungsdruck).
 - **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
   (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
 - **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
   verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
 - **2×-Zoom** durch doppeltes Tippen aufs Bild.
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
-  Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher.
+  Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher
+  (fünf klassische Verschlussgeräusche zur Auswahl).
 - **Ein/Aus mit der AI-Taste:** 2 s halten = aus, 0,3 s halten und loslassen = an.
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
@@ -142,7 +142,7 @@ Wichtig: Die I2C-Leitungen des Moduls dürfen nur auf 3,3 V hochgezogen sein. Be
 SDA/SCL auf die Akkuspannung (bis 4,2 V) ziehen, deren Pull-up-Widerstände entfernen. Beim
 Adafruit-Modul geht das über VIN, das deshalb an 3,3 V gehört.
 
-**Belichtung:** Die Korrektur gilt für alle Looks und bleibt gespeichert. Ist sie nicht 0,
+**Belichtung:** Die Korrektur gilt für alle Looks. Nach dem Einschalten steht sie immer auf 0. Ist sie nicht 0,
 leuchtet die Sonne orange und der Wert (z. B. `+1`) steht darunter. Sie wirkt wie eine
 längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
 „−“ umgekehrt – anders als „Brightness“ im Look, die alles gleichmäßig verschiebt.
@@ -231,8 +231,20 @@ halten und loslassen = an.
   unkritisch, beim Flashen aber nicht drücken. Ohne USB liegen an Pin 3 etwa 3,3 V
   (gemessen: 3,28 V).
 
-**Auslöseton:** kurzes Verschlussgeräusch über den eingebauten Lautsprecher; Menu →
-Camera → **Shutter sound** On/Off. Der Verstärker ist nur während des Tons eingeschaltet.
+**Auslöseton:** Verschlussgeräusch über den eingebauten Lautsprecher; Menu → Camera →
+**Shutter sound** wählt aus einer Liste, beim Antippen ist der Ton gleich zu hören:
+
+| Ton | Klang |
+|---|---|
+| Off | still |
+| Click | einfacher Verschluss, auf und zu (Standard) |
+| SLR | Spiegelreflex: Spiegel schlägt hoch, Verschluss, Spiegel zurück |
+| Rangefinder | leises, feines Klicken eines Zentralverschlusses |
+| Instant | Klick, dann surrt der Motor das Bild heraus (0,8 s) |
+| Wind-on | Klick, dann Filmtransport mit Sperrklinke |
+
+Die Geräusche werden beim Start bzw. bei der Auswahl berechnet (keine Audiodateien). Der
+Verstärker ist nur während des Tons eingeschaltet.
 
 **Menü:** Die Oberfläche auf dem Display und auf der Handy-Seite ist englisch. Die Startseite
 zeigt sechs Karten mit dem aktuellen Stand darunter: **Phone** (QR-Code fürs Einstellen am
@@ -241,37 +253,32 @@ margin, Zoom 2x, Mirror, Upside down), **Camera** (Orientation, Shutter sound, L
 brightness (1–10), Camera clock, Power off), **SD card** und **Printer**
 (Test print, Heat diagnosis, Feed paper, Print last image, Find printer, Protocol, Forget
 printer). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
-Finger. Werte (Brightness, Dither, …) öffnen eine eigene Seite mit großen **−** /
-**+**-Tasten; Schalter (On/Off) wechseln direkt. „Back“ führt Seite für Seite zurück.
+Finger. Zahlenwerte (Brightness, Contrast, …) öffnen eine eigene Seite mit großen **−** /
+**+**-Tasten, Auswahlen (Look, Format, Print speed, Shutter sound, Light, …) eine Liste, in
+der die aktuelle Wahl markiert ist – antippen wählt. Schalter (On/Off) wechseln direkt.
+„Back“ führt Seite für Seite zurück.
 
 ### Looks
 
-Ein **Look** fasst alles zusammen, was das Aussehen des Bildes bestimmt: Raster,
-Helligkeit, Kontrast, Gamma, Schärfe, Auto-Kontrast. Die Kamera hat vier Look-Plätze, ab
-Werk „Atkinson“, „Stucki“, „Blue Noise“ und „Halftone“. Idee: Am Handy (Tab **Looks**)
-probierst du die Rasterverfahren durch und stellst sie ein – der Sucher zeigt die Wirkung
-live – und legst deine vier Favoriten auf die Plätze. Unterwegs wechselst du dann ohne Handy mit ‹ ›.
+Es gibt vier feste **Looks**, je eines der vier Rasterverfahren, die sich sichtbar
+unterscheiden. Name und Raster eines Looks stehen fest; einstellbar bleiben je Look
+Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast (Menu → Look oder Handy, Tab
+**Looks**). Wechseln mit ‹ › im Sucher.
 
-Der Name eines Looks folgt seinem Raster: Wählst du für „Atkinson“ das Raster Stucki, heißt
-der Look danach „Stucki“. Sobald du selbst einen Namen vergibst, bleibt der.
-
-| Raster | Wirkung |
+| Look | Wirkung |
 |---|---|
 | Atkinson | gibt nur 6/8 des Rundungsfehlers weiter: kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
 | Stucki | ganzer Fehler auf 12 Nachbarn verteilt: genaue Grautöne, weichste Verläufe, etwas weniger scharf |
 | Blue Noise | gleichmäßiges Korn ohne Muster und Würmer, wie Filmkorn |
 | Halftone | runde Punkte im 45°-Raster (~36 lpi) wie im Zeitungsdruck – Retro |
-| Bayer | sichtbares Kreuzraster, sehr ruhig in Flächen |
-| Threshold | nur Schwarz und Weiß, für Text und Grafik |
 
 Blue Noise und Halftone sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
-(`ThermoCam/src/dither_tables.h`). Floyd-Steinberg und Sierra Lite gibt es nicht mehr: Auf
-dem Thermopapier sahen sie fast aus wie Stucki. Gespeicherte Looks mit diesen Rastern werden
-beim Update zu Stucki.
+(`ThermoCam/src/dither_tables.h`). Bayer und Threshold gibt es als Look nicht mehr; ältere
+gespeicherte Looks bekommen beim Update wieder ihr festes Raster und ihren festen Namen.
 
 **Look zurücksetzen** („Reset look“ auf der Handy-Seite unter den Look-Reglern oder Menu → Look, dort zweimal
-tippen) stellt Raster, Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten
-Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
+tippen) stellt Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten Looks
+wieder auf die Werkswerte.
 
 ### Einstellen am Handy
 
@@ -285,7 +292,7 @@ Looks wieder auf die Werkswerte. Ein selbst vergebener Name bleibt.
 
 Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
 **Camera** (Drucker-Status, Look ‹ ›, Belichtung − ☀ +, großer Auslöser, Print last image / Feed
-paper / Test print), **Looks** (Look wählen, Name, Dither, Brightness, Contrast, Gamma, Sharpness),
+paper / Test print), **Looks** (Look wählen, Brightness, Contrast, Gamma, Sharpness),
 **From phone** (Bild vom Handy drucken) und **Settings** (Image & Print, Camera,
 SD-Karte, Drucker, WLAN beenden, Ausschalten).
 
@@ -558,11 +565,18 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   laufender Druck kann das Abschalten aufhalten. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
   Taste neu gestartet. Dann Reset drücken. Ein zweiter Start direkt nach dem Aufwachen
   (`rst:0x5 (DSLEEP)`, dann `rst:0x1 (POWERON)`) ist normal: Beim Einschalten der
-  Versorgung für Display, Kamera und SD bricht die Spannung kurz ein.
+  Versorgung für Display, Kamera und SD bricht die Spannung kurz ein. Aus dem leichten
+  Schlaf wird die Versorgung deshalb schon vor dem Neustart eingeschaltet, damit es bei
+  einem Start bleibt.
+- **Startzeit messen:** Der serielle Monitor zeigt `[ThermoCam] Start (Grund) nach … ms`,
+  dann `[boot] Display an nach …`, `[boot] Kamera bereit nach …`, `[boot] erstes
+  Sucherbild nach …`, `[boot] Bluetooth bereit nach …` und beim ersten Auslösen
+  `[boot] erstes Foto nach …` (alles ab Einschalten des Chips). Bluetooth startet im
+  Hintergrund und hält Display und Kamera nicht mehr auf.
 - **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
   AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
   Flash-Modus. Kurz Reset drücken.
-- **Kein Auslöseton:** Menu → Camera → **Shutter sound** on? Im seriellen Monitor darf kein
+- **Kein Auslöseton:** Menu → Camera → **Shutter sound** nicht auf Off? Im seriellen Monitor darf kein
   `[sound] I2S-Start fehlgeschlagen` stehen.
 
 ## Projektstruktur

@@ -65,7 +65,6 @@ text-align:center;text-decoration:none;display:block}
 #lname{font-size:22px;font-weight:600;color:var(--acc);text-align:center}
 .dots{display:flex;justify-content:center;gap:7px;margin-top:8px}
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--bar2)}.dots i.on{background:var(--acc)}
-#ldith{color:var(--dim);font-size:13px;text-align:center;margin-top:4px}
 .evc{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:18px auto 6px;width:236px;
 background:var(--bar);border-radius:999px;padding:5px}
 .evc .rnd{width:46px;height:46px}
@@ -108,7 +107,7 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
   <div id="msg"></div>
   <div class="look">
     <button class="rnd" id="lprev" aria-label="Previous look">‹</button>
-    <div><div id="lname">–</div><div class="dots" id="ldots"></div><div id="ldith"></div></div>
+    <div><div id="lname">–</div><div class="dots" id="ldots"></div></div>
     <button class="rnd" id="lnext" aria-label="Next look">›</button>
   </div>
   <div class="evc"><button class="rnd" id="evm" aria-label="Darker">−</button>
@@ -128,7 +127,7 @@ text-align:center;padding:30px;font-size:17px;z-index:30}
 <section id="t-look">
   <h2>Look</h2>
   <div class="seg" id="lookseg"></div>
-  <div class="hint">Four slots for the camera (‹ ›). Pick a dither, adjust it and watch the effect live in the viewfinder. The name follows the dither until you give it your own.</div>
+  <div class="hint">Four looks, one dithering method each (‹ › on the camera). Adjust the tone here and watch the effect live in the viewfinder.</div>
   <div class="card" id="lookcard"></div>
   <div class="btns"><button class="btn wide" id="lreset">Reset look</button></div>
 </section>
@@ -252,7 +251,6 @@ function show(s){S=s;
     $('#ldots').innerHTML=pf.o.map((_,i)=>'<i class="'+(i==pf.v?'on':'')+'"></i>').join('');
     const seg=$('#lookseg');if(seg.childNodes.length!==pf.o.length)seg.innerHTML=pf.o.map((_,i)=>'<button data-i="'+i+'"></button>').join('');
     seg.querySelectorAll('button').forEach((b,i)=>{b.textContent=pf.o[i];b.classList.toggle('on',i==pf.v);b.onclick=()=>send(pf,i)})}
-  if(F.dither)$('#ldith').textContent=F.dither.o[F.dither.v];
   if(F.exposure)$('#evv').textContent=txt(F.exposure,F.exposure.v);
   if(F.zoom)$$('#zseg button').forEach(b=>b.classList.toggle('on',+b.dataset.z===F.zoom.v));
   const p=s.p;let t=p.st;if(p.name)t=p.name+' · '+p.st;
@@ -268,7 +266,7 @@ $('#lprev').onclick=()=>stepKey('preset',-1);$('#lnext').onclick=()=>stepKey('pr
 $$('#zseg button').forEach(b=>b.onclick=()=>{const f=S&&S.f.find(x=>x.k==='zoom');if(f)send(f,+b.dataset.z)});
 $('#evm').onclick=()=>stepKey('exposure',-1);$('#evp').onclick=()=>stepKey('exposure',1);
 $('#lreset').onclick=async()=>{const n=$('#lname').textContent||'Look';
-  if(!confirm('Reset the image settings of “'+n+'” to factory values? A name you gave it stays.'))return;
+  if(!confirm('Reset the settings of “'+n+'” to factory values?'))return;
   try{await api('/api/do?a=resetlook')}catch(e){};poll()};
 $$('[data-a]').forEach(b=>b.onclick=async()=>{
   if(b.dataset.q&&!confirm(b.dataset.q))return;
