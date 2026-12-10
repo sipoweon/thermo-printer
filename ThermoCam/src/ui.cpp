@@ -226,7 +226,7 @@ static printer::Job* newJob(uint8_t* gray, int w, int h) {
   j->h = (uint16_t)h;
   const Settings& s = settings::get();
   j->density = s.density;
-  j->feedRows = s.feedRows;
+  j->feedRows = s.feedMm * kDotsPerMm;
   j->speed = settings::speedValue(s.speed);
   return j;
 }
@@ -316,7 +316,7 @@ static bool captureFrom(camera_fb_t* fb, Shot& sh) {
 // sonst einer. Die Hitze wird pro Druckauftrag gesetzt, deshalb ist dann jeder Streifen ein
 // eigener Auftrag (ohne Vorschub dazwischen). Die Warteschlange fasst nur JOB_QUEUE_LEN
 // Aufträge; der Rest wartet hier und loop() schiebt ihn nach.
-static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5, MAX_STRIPS = 10;
+static constexpr int TEST_HEAD_H = 32, STRIP_H = 72, TEST_STRIPS = 5, MAX_STRIPS = TEST_STRIPS;
 static printer::Job* g_testPending[MAX_STRIPS];
 static int g_testPendingN = 0, g_testPendingNext = 0;
 
@@ -443,7 +443,7 @@ static void testPrint() {
       return;
     }
     j->density = (uint8_t)d;
-    j->feedRows = d == TEST_STRIPS ? s.feedRows : 0;
+    j->feedRows = d == TEST_STRIPS ? s.feedMm * kDotsPerMm : 0;
     jobs[d - 1] = j;
   }
   if (!printer::submit(jobs[0])) {
@@ -457,112 +457,6 @@ static void testPrint() {
   g_testPendingNext = 0;
   feedTestStrips();
   toast("Test print sent");
-}
-
-// Hitze-Diagnose (V5G, auch "tiny" wie SC03h): Welcher Befehl ändert beim angeschlossenen
-// Drucker die Schwärzung? Basis ist die Folge der Tiny-Print-App (A4 3, AF 20000, Tempo 25,
-// ohne A3/A6). Jeder weitere Streifen ändert genau eine Sache, und zwar deutlich. Sieht ein
-// Streifen heller oder dunkler aus als die Basis, wirkt dieser Befehl.
-struct HeatVariant {
-  const char* label;
-  uint8_t black;
-  uint16_t energy;
-  int16_t f2;
-  uint8_t speed;
-  bool text, plain;
-};
-static const HeatVariant kHeat[] = {
-    {"A  Base: A4 3, AF 20000, speed 25", 3, 20000, 0, 25, false, true},
-    {"B  Blackening A4 1", 1, 20000, 0, 25, false, true},
-    {"C  Blackening A4 5", 5, 20000, 0, 25, false, true},
-    {"D  Energy AF 3000", 3, 3000, 0, 25, false, true},
-    {"E  Energy AF 60000", 3, 60000, 0, 25, false, true},
-    {"F  Speed 8 (fast)", 3, 20000, 0, 8, false, true},
-    {"G  Speed 60 (slow)", 3, 20000, 0, 60, false, true},
-    {"H  Density F2 200", 3, 20000, 200, 25, false, true},
-    {"I  Text mode BE 01", 3, 20000, 0, 25, true, true},
-    {"J  Base with A3/A6 (old)", 3, 20000, 0, 25, false, false},
-};
-static constexpr int HEAT_N = sizeof kHeat / sizeof kHeat[0], HEAT_H = 56;
-static_assert(HEAT_N <= MAX_STRIPS, "too many strips");
-
-static void drawHeatStrip(LGFX_Sprite& spr, const HeatVariant& v) {
-  const int W = spr.width();
-  spr.setTextDatum(lgfx::textdatum_t::top_left);
-  spr.setFont(&lgfx::fonts::efontJA_16);
-  spr.drawString(v.label, 4, 1);
-  for (int i = 0; i < 8; ++i) {
-    const uint8_t g = (uint8_t)(255 - i * 255 / 7);
-    spr.fillRect(i * 36, 20, 36, 30, spr.color888(g, g, g));
-  }
-  spr.drawRect(0, 20, 288, 30, TFT_BLACK);
-  spr.fillRect(292, 20, W - 292, 30, TFT_BLACK);
-  for (int x = 0; x < W; x += 6) spr.drawFastHLine(x, HEAT_H - 1, 3, TFT_BLACK);
-}
-
-static void heatDiagnosis() {
-  if (g_testPendingN) {
-    toast("Test print still running");
-    return;
-  }
-  const printer::Status st = printer::status();
-  if (st.family == tp::Family::Unknown) {
-    toast("No printer connected");
-    return;
-  }
-  if (st.family == tp::Family::V5X) {
-    toast("V5G printers only");
-    return;
-  }
-  img::ProcParams proc;
-  proc.tone.gamma10 = 10;
-  proc.tone.autoLevel = false;
-  proc.sharpen = 0;
-  proc.dither = img::Dither::Stucki;
-  printer::Job* jobs[MAX_STRIPS] = {};
-  for (int i = 0; i < HEAT_N; ++i) {
-    LGFX_Sprite spr(&lcd);
-    spr.setPsram(true);
-    spr.setColorDepth(lgfx::color_depth_t::grayscale_8bit);
-    uint8_t* gray = nullptr;
-    if (spr.createSprite(cfg::PRINT_WIDTH, HEAT_H)) {
-      spr.fillScreen(TFT_WHITE);
-      spr.setTextColor(TFT_BLACK);
-      drawHeatStrip(spr, kHeat[i]);
-      gray = (uint8_t*)heap_caps_malloc((size_t)cfg::PRINT_WIDTH * HEAT_H, MALLOC_CAP_SPIRAM);
-      if (gray) memcpy(gray, spr.getBuffer(), (size_t)cfg::PRINT_WIDTH * HEAT_H);
-      spr.deleteSprite();
-    }
-    if (!gray || !img::process(gray, cfg::PRINT_WIDTH, HEAT_H, proc)) {
-      free(gray);
-      freeJobs(jobs, HEAT_N);
-      toast("Out of memory");
-      return;
-    }
-    printer::Job* j = newJob(gray, cfg::PRINT_WIDTH, HEAT_H);
-    const HeatVariant& v = kHeat[i];
-    j->proc = proc;
-    j->preDithered = true;
-    j->raw = true;
-    j->rawBlack = v.black;
-    j->rawEnergy = v.energy;
-    j->rawF2 = v.f2;
-    j->speed = v.speed;
-    j->textMode = v.text;
-    j->plain = v.plain;
-    j->feedRows = i == HEAT_N - 1 ? settings::get().feedRows : 0;
-    jobs[i] = j;
-  }
-  if (!printer::submit(jobs[0])) {
-    freeJobs(jobs, HEAT_N);
-    toast("Queue full!");
-    return;
-  }
-  for (int i = 1; i < HEAT_N; ++i) g_testPending[i - 1] = jobs[i];
-  g_testPendingN = HEAT_N - 1;
-  g_testPendingNext = 0;
-  feedTestStrips();
-  toast("Heat diagnosis sent");
 }
 
 static void feedPaper() {
@@ -656,7 +550,7 @@ static const char* hintFor(const char* label) {
     return s.speed == Speed::Slow ? "more pulling force\nfor thick/sticker paper"
            : s.speed == Speed::Fast ? "finishes faster\nthin paper only"
                                     : "for normal thermal paper";
-  if (!strcmp(label, "Tear-off margin")) return "blank space after the image\nfor tearing off (8 px = 1 mm)";
+  if (!strcmp(label, "Tear-off margin")) return "blank paper after the image\nfor tearing off";
   if (!strcmp(label, "Exposure")) return "shoot brighter / darker\napplies to all looks";
   if (!strcmp(label, "Format"))
     return s.format == Format::Wide ? "two full frames wide\nmakes a long strip"
@@ -779,8 +673,8 @@ static void buildMenu() {
        "Set by the printer itself"},
       choice("Print speed", (int)Speed::COUNT, [](int i) { return String(settings::speedName((Speed)i)); },
              [] { return (int)S().speed; }, [](int i) { S().speed = (Speed)i; }),
-      {Kind::Value, "Tear-off margin", [] { return String(S().feedRows) + " px"; },
-       [](int d) { clampAddU(S().feedRows, d * 20, 0, 240); }},
+      {Kind::Value, "Tear-off margin", [] { return String(S().feedMm) + " mm"; },
+       [](int d) { clampAddU(S().feedMm, d, 0, kFeedMmMax); }},
       {Kind::Toggle, "Zoom 2x", [] { return onOff(S().zoom); }, [](int) { S().zoom = !S().zoom; }},
       {Kind::Toggle, "Mirror", [] { return onOff(S().mirror); }, [](int) { S().mirror = !S().mirror; }},
       {Kind::Toggle, "Upside down", [] { return onOff(S().flip); }, [](int) { S().flip = !S().flip; }},
@@ -812,7 +706,6 @@ static void buildMenu() {
 
       header("Printer"),
       action("Test print", [](int) { testPrint(); }),
-      action("Heat diagnosis", [](int) { heatDiagnosis(); }),
       action("Feed paper", [](int) { feedPaper(); }),
       action("Print last image", [](int) { printer::reprintLast(); toast("Last image"); }),
       action("Find printer", [](int) {
@@ -1052,6 +945,35 @@ static void choiceTap(MenuItem& it, int y) {
   g_dirty = true;
 }
 
+// Look-Werte (Brightness, Contrast, Gamma, Sharpness): Hinter dem Regler läuft das
+// Sucherbild weiter, die Wirkung ist sofort zu sehen. Unten ein schmales Feld mit − Wert +.
+static bool liveEdit() {
+  if (g_screen != Screen::Edit || !g_cameraOk || g_editIdx < 0 || g_editIdx >= (int)g_items.size())
+    return false;
+  const MenuItem& it = g_items[g_editIdx];
+  return it.look && it.kind == Kind::Value;
+}
+static constexpr int LIVE_H = 64, LIVE_BTN_W = 64;
+static int liveY() { return VH() - LIVE_H - 12; }
+
+static void drawLiveEditOverlay() {
+  const MenuItem& it = g_items[g_editIdx];
+  drawTitle(it.label);
+  const int x = 14, w = VW() - 28, y = liveY(), cx = VW() / 2;
+  canvas.fillRoundRect(x, y, w, LIVE_H, 18, C_BAR);
+  canvas.fillRoundRect(x + 6, y + 6, LIVE_BTN_W, LIVE_H - 12, 14, C_BAR2);
+  canvas.fillRoundRect(x + w - 6 - LIVE_BTN_W, y + 6, LIVE_BTN_W, LIVE_H - 12, 14, C_BAR2);
+  plusMinus(x + 6 + LIVE_BTN_W / 2, y + LIVE_H / 2, false, C_TEXT);
+  plusMinus(x + w - 6 - LIVE_BTN_W / 2, y + LIVE_H / 2, true, C_TEXT);
+  canvas.setTextDatum(lgfx::textdatum_t::middle_center);
+  canvas.setFont(F_BIG);
+  canvas.setTextColor(C_ACCENT);
+  canvas.drawString(it.value().c_str(), cx, y + 25);
+  canvas.setFont(F_SMALL);
+  canvas.setTextColor(C_DIM);
+  canvas.drawString(LK().name, cx, y + LIVE_H - 12);
+}
+
 static void drawEdit() {
   canvas.fillScreen(C_BG);
   if (g_editIdx < 0 || g_editIdx >= (int)g_items.size()) return;
@@ -1102,6 +1024,17 @@ static void drawEdit() {
 
 static void editTap(int x, int y) {
   const int cx = VW() / 2, by = editBtnY();
+  if (liveEdit()) {
+    if (titleBackHit(x, y)) {
+      g_screen = Screen::List;
+      settings::markDirty();
+      g_dirty = true;
+    } else if (y >= liveY() - 10 && (x < cx - 30 || x > cx + 30)) {
+      g_items[g_editIdx].change(x < cx ? -1 : +1);
+      settings::markDirty();
+    }
+    return;
+  }
   const bool isChoice = g_editIdx >= 0 && g_editIdx < (int)g_items.size() &&
                         g_items[g_editIdx].kind == Kind::Choice;
   if (isChoice && !titleBackHit(x, y)) {
@@ -1431,6 +1364,7 @@ static void changeExposure(int d) {
 
 // Taste lange halten = ausschalten
 static constexpr uint32_t HOLD_HINT_MS = 400;  // ab hier Hinweis; das Foto wird verworfen
+static bool g_btnNoShot = false;  // Druck hat nur das Menü verlassen (kein Foto)
 
 // Akku-Symbol, 16 x 9 Pixel: Füllstand (wenn bekannt), rot wenn schwach, grün mit Blitz
 // beim Laden. Drucker: V5X meldet Prozent, V5G nur "Akku schwach".
@@ -1879,12 +1813,19 @@ static void handleInput() {
     g_btnLast = btn;
     if (btn && g_btnArmed) {
       g_btnDownAt = millis();
-      if (g_screen != Screen::Camera) goCamera();
-      g_shootRequest = true;
-      g_shotFromButton = true;
+      if (g_screen != Screen::Camera) {
+        goCamera();  // aus dem Menü: nur zurück zum Sucher, noch kein Foto
+        g_btnNoShot = true;
+      } else {
+        g_btnNoShot = false;
+        g_shootRequest = true;
+        g_shotFromButton = true;
+      }
     } else if (!btn) {
       if (!g_btnArmed) {
         g_btnArmed = true;  // Einschalt-Druck ist vorbei
+      } else if (g_btnNoShot) {
+        g_btnNoShot = false;
       } else if (millis() - g_btnDownAt < HOLD_HINT_MS) {
         commitShot(g_pending);
       } else if (g_pending.job) {
@@ -2009,6 +1950,19 @@ void loop() {
         g_tWait = g_tProc = g_tPush = g_tN = 0;
       }
     }
+  } else if (liveEdit()) {
+    // Look-Wert einstellen: Sucherbild mit dem geänderten Look dahinter
+    g_lastFrameUs = 0;
+    camera_fb_t* fb = cam::grab();
+    sampleTouch();
+    renderCameraFrame(fb);
+    cam::release(fb);
+    sampleTouch();
+    drawLiveEditOverlay();
+    drawToast();
+    pushCanvas();
+    sampleTouch();
+    g_dirty = false;
   } else {
     // Menüs: nur neu zeichnen, wenn nötig (Druckerliste/QR regelmäßig)
     g_lastFrameUs = 0;

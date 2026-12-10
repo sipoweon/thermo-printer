@@ -32,12 +32,14 @@ struct Look {
   bool autoLevel;
 };
 constexpr int kLooks = 4;
+constexpr int kFeedMmMax = 30;  // Abreißrand höchstens 30 mm
+constexpr int kDotsPerMm = 8;   // 203 dpi
 constexpr img::Dither kLookDither[kLooks] = {img::Dither::Atkinson, img::Dither::Stucki,
                                              img::Dither::BlueNoise, img::Dither::Halftone};
 
-// Ab v14. Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
+// Ab v14 (v15: Abreißrand in mm statt Punkten). Ältere Blöcke (3 Looks, alte Rasternummern) übersetzt settings::load().
 struct Settings {
-  uint8_t version = 14;
+  uint8_t version = 15;
   Format format = Format::Screen;
   Look looks[kLooks] = {
       // Name = Rasterverfahren (fest, siehe kLookDither)
@@ -48,7 +50,7 @@ struct Settings {
   };
   uint8_t preset = 0;      // aktiver Look
   uint8_t density = 3;     // 1..5
-  uint8_t feedRows = 80;   // leere Zeilen nach dem Bild (zum Abreißen)
+  uint8_t feedMm = 5;      // Abreißrand: leerer Vorschub nach dem Bild in mm (8 Punkte = 1 mm)
   Speed speed = Speed::Normal;
   bool mirror = false;
   bool flip = false;

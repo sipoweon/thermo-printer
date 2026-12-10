@@ -38,11 +38,11 @@ wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten)
 - **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
   Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher
   (fünf klassische Verschlussgeräusche zur Auswahl).
-- **Ein/Aus mit der AI-Taste:** 1 s halten = aus, 0,3 s halten und loslassen = an.
+- **Ein/Aus mit der AI-Taste:** 1 s halten = aus, ein Klick = an.
 - **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
 - **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
   mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
-- **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Hitze-Diagnose für V5G, Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
+- **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
 - **Englische Oberfläche** auf dem Display und auf der Handy-Seite.
 - **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
   QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
@@ -169,15 +169,11 @@ der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Dru
 zählt die Protokollwahl im Menü Printer (nur „V5X“ schaltet die Dichte frei).
 Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker.
 
-Genauso verhält sich der **SC03h** (Tiny-Familie, siehe unten): Die Hitze-Diagnose sah in
-allen zehn Streifen gleich aus. Er bekommt deshalb immer die Werte der Tiny-Print-App
-(`A4` 3, `AF` 20000, ohne `F2` und ohne `A3`/`A6`-Lattice).
-
-**Menu → Printer → Heat diagnosis** zeigt bei einem neuen V5G-Drucker, ob überhaupt ein
-Befehl wirkt: zehn Streifen, Basis ist die Folge der Tiny-Print-App (`A4` 3, `AF` 20000,
-Tempo 25, ohne `A3`/`A6`). Jeder weitere Streifen ändert genau eine Sache: `A4` 1 / 5,
-`AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus `BE 01` und zuletzt die Folge mit
-`A3`/`A6`-Lattice. Ist ein Streifen heller oder dunkler als „A Base“, wirkt dieser Befehl.
+Genauso verhält sich der **SC03h** (Tiny-Familie, siehe unten): Eine Hitze-Diagnose mit zehn
+Streifen (`A4` 1 / 5, `AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus, mit und ohne
+`A3`/`A6`-Lattice) sah in allen Streifen gleich aus. Er bekommt deshalb immer die Werte der
+Tiny-Print-App (`A4` 3, `AF` 20000, ohne `F2` und ohne `A3`/`A6`-Lattice). Die Diagnose ist
+danach wieder aus dem Menü geflogen; zum Prüfen eines Druckers reicht der Testdruck.
 
 Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
 Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
@@ -198,8 +194,8 @@ Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
 
 **Ein/Aus:** AI-Taste 1 s halten – nach 0,4 s erscheint „Powering off …“ mit Fortschritt,
 loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
-Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **0,3 s halten und
-loslassen**: Die Kamera startet beim Loslassen neu, ein ganz kurzes Antippen reicht nicht. GPIO0 ist der Boot-Pin, wäre er beim Neustart
+Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **einmal klicken**: Die
+Kamera startet beim Loslassen neu. GPIO0 ist der Boot-Pin, wäre er beim Neustart
 noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
 Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
 
@@ -215,8 +211,8 @@ Durchsteckmontage):
 | Pin 4 | TX | **nicht anschließen** |
 
 Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Einstellen
-muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 1 s halten = aus, 0,3 s
-halten und loslassen = an.
+muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 1 s halten = aus, ein
+Klick = an.
 
 - **Warum leichter Schlaf:** GPIO44 kann den ESP32 nicht aus dem Tiefschlaf wecken, deshalb
   ist „aus“ ein leichter Schlaf (WLAN und Bluetooth aus). Der ESP32 allein zieht dabei etwa
@@ -249,14 +245,17 @@ Verstärker ist nur während des Tons eingeschaltet.
 **Menü:** Die Oberfläche auf dem Display und auf der Handy-Seite ist englisch. Die Startseite
 zeigt sechs Karten mit dem aktuellen Stand darunter: **Phone** (QR-Code fürs Einstellen am
 Handy), **Look**, **Image & Print** (Exposure, Format, Print density, Print speed, Tear-off
-margin, Zoom 2x, Mirror, Upside down), **Camera** (Orientation, Shutter sound, Light, Display
+margin in mm (0–30, Standard 5 mm), Zoom 2x, Mirror, Upside down), **Camera** (Orientation, Shutter sound, Light, Display
 brightness (1–10), Camera clock, Power off), **SD card** und **Printer**
-(Test print, Heat diagnosis, Feed paper, Print last image, Find printer, Protocol, Forget
+(Test print, Feed paper, Print last image, Find printer, Protocol, Forget
 printer). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
-Finger. Zahlenwerte (Brightness, Contrast, …) öffnen eine eigene Seite mit großen **−** /
-**+**-Tasten, Auswahlen (Look, Format, Print speed, Shutter sound, Light, …) eine Liste, in
+Finger. Zahlenwerte öffnen eine eigene Seite mit großen **−** / **+**-Tasten. Bei den
+Werten des Looks (Brightness, Contrast, Gamma, Sharpness) läuft dahinter das Sucherbild
+weiter, unten liegt nur ein schmales Feld mit − Wert + – die Wirkung ist sofort zu sehen.
+Auswahlen Auswahlen (Look, Format, Print speed, Shutter sound, Light, …) öffnen eine Liste, in
 der die aktuelle Wahl markiert ist – antippen wählt. Schalter (On/Off) wechseln direkt.
-„Back“ führt Seite für Seite zurück.
+„Back“ führt Seite für Seite zurück. Ein Druck auf den Auslöser im Menü führt nur zurück
+zum Sucher; das Foto macht erst der nächste Druck.
 
 ### Looks
 
@@ -554,7 +553,7 @@ Alle Werte stehen in `ThermoCam/src/config.h`.
   des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
   Kamera-Task zusätzlich.
 - **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 oder
-  GPIO44 (externer Auslöser) mindestens 0,3 s lang LOW war (`POWER_ON_HOLD_MS`) und dann wieder
+  GPIO44 (externer Auslöser) mindestens 30 ms lang LOW war (`POWER_ON_HOLD_MS`, ein Klick) und dann wieder
   HIGH ist. Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
 - **Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
   `[printer] Bluetooth aus (… ms)`, `[board] aus (leichter Schlaf, …)` und nach dem

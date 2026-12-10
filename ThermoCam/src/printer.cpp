@@ -512,7 +512,8 @@ static void autoConnect() {
 // V5G: Die Druckdichte ist gesperrt. Der C15 (meldet sich als MX06) ignoriert alle Hitze-
 // Befehle – F2 (Dichte, 50/180/aus), AF (Energie 3000/30000), A4, das Tempo (BD 8/60) und den
 // Textmodus (BE 01), gemessen mit einem Diagnosedruck. Geschickt werden deshalb immer die Werte
-// der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000.
+// der Fun-Print-App für "normal": F2 180, A4 Stufe 3, AF 10000. (Die Diagnose ist inzwischen
+// wieder entfernt.)
 // Drucker der Familie "tiny" (SC03h …) bekommen die Folge der Tiny-Print-App: A4 3, AF 20000,
 // ohne F2 und ohne A3/A6-Lattice. Die Hitze-Diagnose am SC03h hat gezeigt, dass er wie der C15
 // keinen Hitze-Befehl beachtet (A4 1/5, AF 3000/60000, F2 200, Tempo 8/60, Textmodus).
@@ -523,13 +524,6 @@ static bool runV5G(const tp::Raster& r, const Job& j) {
   p.energy = g_tiny ? 20000 : 10000;
   p.plain = g_tiny;
   p.speed = j.speed;
-  if (j.raw) {
-    p.blackening = j.rawBlack;
-    p.energy = j.rawEnergy;
-    p.density = j.rawF2;
-    p.textMode = j.textMode;
-    p.plain = j.plain;
-  }
   tp::Bytes data = tp::v5g::buildJob(r, p);
   if (!writeStream(g_tx, data.data(), data.size(), 448, 15000, 0, 95)) return false;
   // Kurz auf Statusmeldungen (Papier leer etc.) warten

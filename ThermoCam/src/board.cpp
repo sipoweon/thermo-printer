@@ -237,7 +237,7 @@ void setSpeaker(bool on) {
 // Boot-Pin. Weckt ihn das Drücken selbst, ist er beim Neustart noch LOW und der ESP32
 // bleibt im Flash-Modus hängen (Display bleibt dunkel, nur Reset hilft). Der ULP schaut
 // alle 20 ms nach der Taste und weckt erst nach dem Loslassen, wenn sie lange genug
-// gedrückt war (Schutz vor Einschalten aus Versehen, z. B. in der Tasche).
+// gedrückt war (nur gegen Störimpulse; ein normaler Klick reicht).
 static constexpr uint32_t ULP_VAR = 100;  // Zähler (Wort im RTC-Speicher, hinter dem Programm)
 static constexpr uint32_t ULP_PERIOD_US = 20000;
 static constexpr int ULP_MIN_SAMPLES = cfg::POWER_ON_HOLD_MS * 1000 / ULP_PERIOD_US;
@@ -283,7 +283,7 @@ static bool armUlpWake() {
 // erst ein Druck von POWER_ON_HOLD_MS, gestartet wird nach dem Loslassen (GPIO0 ist der
 // Boot-Pin). Braucht mehr Strom als der Tiefschlaf (der ESP32-S3 allein ~0,25 mA).
 [[noreturn]] static void lightSleepOff() {
-  Serial.println("[board] aus (leichter Schlaf, Auslöser 0,3 s halten und loslassen weckt)");
+  Serial.println("[board] aus (leichter Schlaf, ein Klick auf den Auslöser weckt)");
   gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER, GPIO_INTR_LOW_LEVEL);
   gpio_wakeup_enable((gpio_num_t)cfg::PIN_SHUTTER_EXT, GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
@@ -318,7 +318,7 @@ void powerOff(bool lightSleep) {
   delay(50);  // Prellen abwarten
   if (lightSleep) lightSleepOff();
   if (armUlpWake()) {
-    Serial.println("[board] aus (Tiefschlaf, AI-Taste 0,3 s halten und loslassen weckt)");
+    Serial.println("[board] aus (Tiefschlaf, ein Klick auf die AI-Taste weckt)");
   } else {  // Notlösung: direkt über GPIO0 (Taste beim Aufwachen kurz halten, sonst Reset)
     Serial.println("[board] aus (Tiefschlaf, ULP nicht verfügbar, Wecken über GPIO0)");
     rtc_gpio_pullup_en((gpio_num_t)cfg::PIN_SHUTTER);

@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include <Arduino.h>
+#include <algorithm>
 #include <Preferences.h>
 
 namespace settings {
@@ -37,6 +38,12 @@ struct SettingsV13 {
   bool shutterSound = true;
   uint8_t camMhz = 20;    // v10
 };
+
+// Abreißrand bis v14 in Punkten (8 = 1 mm); der alte Standard 80 wird zum neuen (5 mm)
+uint8_t feedPxToMm(uint8_t px) {
+  if (px == 80) return Settings().feedMm;
+  return (uint8_t)std::min(kFeedMmMax, (px + 4) / 8);
+}
 
 img::Dither mapOldDither(uint8_t d) {
   switch (d) {
@@ -115,7 +122,7 @@ void upgrade(SettingsV13& o, Settings& n) {
   n.preset = (o.preset < 3 && slotOf[o.preset] >= 0) ? (uint8_t)slotOf[o.preset] : 0;
   n.format = (Format)o.format;
   n.density = o.density;
-  n.feedRows = o.feedRows;
+  n.feedMm = feedPxToMm(o.feedRows);
   n.speed = o.speed < (uint8_t)Speed::COUNT ? (Speed)o.speed : Speed::Normal;
   n.mirror = o.mirror;
   n.flip = o.flip;
@@ -141,7 +148,7 @@ void load() {
   constexpr size_t kMax = sizeof(Settings) > sizeof(SettingsV13) ? sizeof(Settings) : sizeof(SettingsV13);
   static uint8_t buf[kMax];
   if (len >= 2 && len <= kMax && p.getBytes("s", buf, kMax) == len) {
-    if (buf[0] < Settings().version) {  // Version steht vorn
+    if (buf[0] < 14) {  // Version steht vorn
       SettingsV13 old;
       if (len <= sizeof old) {
         memcpy(&old, buf, len);  // kürzere (ältere) Blöcke: Rest bleibt auf Standard
@@ -156,6 +163,12 @@ void load() {
     } else if (len <= sizeof(Settings)) {
       Settings tmp;  // neue Felder werden hinten angehängt
       memcpy(&tmp, buf, len);
+      if (tmp.version == 14) {  // gleicher Aufbau, nur der Abreißrand in mm
+        tmp.feedMm = feedPxToMm(tmp.feedMm);
+        tmp.version = 15;
+        g_dirty = true;
+        g_dirtyAt = millis();
+      }
       if (tmp.version == Settings().version) g_settings = tmp;
     }
   }

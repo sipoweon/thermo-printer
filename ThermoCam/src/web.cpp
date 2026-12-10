@@ -108,8 +108,8 @@ static const Field kFields[] = {
      [](const Settings& s) { return (int)s.density; }, [](Settings& s, int v) { s.density = (uint8_t)v; }},
     {"speed", "Print speed", "Print", 0, (int)Speed::COUNT - 1, 1, 0, "", false, speedName, false,
      [](const Settings& s) { return (int)s.speed; }, [](Settings& s, int v) { s.speed = (Speed)v; }},
-    {"feed", "Tear-off margin", "Print", 0, 240, 20, 0, " px", false, nullptr, false,
-     [](const Settings& s) { return (int)s.feedRows; }, [](Settings& s, int v) { s.feedRows = (uint8_t)v; }},
+    {"feed", "Tear-off margin", "Print", 0, kFeedMmMax, 1, 0, " mm", false, nullptr, false,
+     [](const Settings& s) { return (int)s.feedMm; }, [](Settings& s, int v) { s.feedMm = (uint8_t)v; }},
 
     {"sdsave", "Save to SD card", "SD card", 0, (int)SdSave::COUNT - 1, 1, 0, "", false, sdName,
      false, [](const Settings& s) { return (int)s.sdSave; }, [](Settings& s, int v) { s.sdSave = (SdSave)v; }},
@@ -138,7 +138,7 @@ static const char* fieldHint(const char* key) {
                   "More heat gives deeper black, but fine gray tones tend to fill in. "
                   "The test print shows all five levels."},
       {"speed", "Slow pulls harder: for thick or sticker paper."},
-      {"feed", "Blank space after each image for tearing off (8 px = 1 mm)."},
+      {"feed", "Blank paper after each image for tearing off."},
       {"exposure", "How bright the camera shoots (like − ☀ + on the camera). Applies to all looks."},
       {"zoom", "2× = image center, enlarged (a little softer). On the camera: double-tap the image."},
       {"format", "Full = exactly the viewfinder. Wide = two full frames side by side, makes a "
