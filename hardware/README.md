@@ -1,6 +1,6 @@
 # ThermoCam Enclosure
 
-A slim, 3D-printable handheld enclosure for an ESP32 AI camera module (camera, display and ESP32 on one board), a LiPo LP803450 battery and a 12 mm (M12) push button used as the shutter trigger.
+A slim, 3D-printable handheld enclosure for [ThermoCam](../README.md): the Elecrow AI Camera Module (camera, display and ESP32 on one board), a LiPo LP803450 battery and a 12 mm (M12) push button used as the shutter trigger.
 
 Overall size: approx. 92 × 63 × 27 mm (22 mm thick outside the button block).
 
@@ -20,10 +20,16 @@ The camera module itself is not included. Use the STEP model provided by its man
 
 | Qty | Part | Notes |
 |---|---|---|
-| 1 | ESP32 AI camera module with display | Top PMMA plate (camera side) removed |
+| 1 | Elecrow AI Camera Module | Top PMMA plate (camera side) removed. Its M2 screws are reused (see below). |
 | 1 | LiPo battery LP803450 | Max. 34.2 × 53 × 8.1 mm |
+| 1 | JST SH 1.0 mm plug, 2-pin | Battery connector for the module, if your battery doesn't have one. Check polarity against the **+** mark on the board. |
 | 1 | Push button M12, momentary | M12x1 thread, head Ø17.5 mm, panel thickness up to 5 mm, with hex nut 14 mm across flats |
-| 6 | M3 × 8 pan head screw | Head Ø6 mm, self-tapping into the printed bosses |
+| 6 | M3 × 8 pan head screw | Head Ø6 mm, self-tapping into the printed bosses. **The only screws you need to buy.** |
+
+From the module you reuse:
+
+| Qty | Part | Used for |
+|---|---|---|
 | 3 | M2 × 4.5 pan head screw | Front, into the board standoffs |
 | 2 | M2 × 8 countersunk screw | Display side, through the PMMA plate into the board standoffs |
 
@@ -46,11 +52,13 @@ Inside the front housing, the end wall on the camera side is printed as a bridge
 ## Assembly
 
 1. **Button:** Insert the M12 button from the outside into the side block. Fit the hex nut from the inside; the pocket keeps it from turning.
-2. **Wiring:** Desolder the 4-pin UART header CN1 from the board. Solder the button wires between RX and GND, then enable the internal pull-up on RX in the firmware.
+2. **Wiring:** Solder the button wires to the **GND** and **RX** pins of the 4-pin UART socket (photo below). Leave VCC and TX free. Nothing to configure, the firmware already enables the pull-up on RX. Details: [External shutter button](../README.md#external-shutter-button) in the main README.
 3. **Board:** Place the camera board into the front housing and fix it with 3 × M2 × 4.5 screws from the front.
 4. **Display:** Fix the display with 2 × M2 × 8 countersunk screws. Their heads stand out slightly; matching pockets are in the back cover.
-5. **Battery:** Place the battery crosswise next to the display. The ribs in the front housing hold it in place.
+5. **Battery:** Plug the battery into the JST SH socket marked **+** on the board. Place it crosswise next to the display. The ribs in the front housing hold it in place.
 6. **Back cover:** Close the housing with 6 × M3 × 8 pan head screws. The heads sit flush in the counterbores.
+
+![Button wires on the UART socket: black to GND, red to RX](uart-mod.png)
 
 ## Features
 
@@ -62,4 +70,4 @@ Inside the front housing, the end wall on the camera side is printed as a bridge
 
 ## License
 
-Add the license of your choice here, for example CERN-OHL-S-2.0 or CC BY-SA 4.0.
+Same as the rest of the repository: [MIT](../LICENSE).

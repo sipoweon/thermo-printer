@@ -58,10 +58,11 @@ The camera stays small; the printer can sit in your bag.
 | Part | Notes |
 |---|---|
 | [Elecrow AI Camera Module](https://www.elecrow.com/wiki/AI-Camera-Development-Board-Vision-Sensor-Board-Powered-By-ESP32.html) | ESP32-S3R8 (16 MB flash, 8 MB PSRAM), GC2145 camera, ST7789 240×284 touch display, speaker, microSD. Has a LiPo charger on board (charges over USB-C). |
-| LiPo battery | Mine is an **LP803450**. Check the connector and polarity against the module. |
+| LiPo battery | Mine is an **LP803450** (fits the enclosure). The module takes a JST SH 1.0 mm 2-pin plug; check polarity against the **+** mark on the board. |
 | Bluetooth thermal printer | A 58 mm "cat printer" that works with the *Fun Print*, *iPrint* or *Tiny Print* app – see [Supported printers](#supported-printers). |
 | microSD card (optional) | FAT32, for saving photos. |
 | Push button (optional) | Big external shutter, wired to the UART socket – see [External shutter button](#external-shutter-button). |
+| 3D-printed enclosure (optional) | Two printed parts and 6 × M3 × 8 screws – see [hardware/](hardware/README.md). |
 | MAX17048 breakout (optional) | Battery level for the camera – see [Camera battery gauge](#camera-battery-gauge). |
 
 ## Supported printers
@@ -306,7 +307,9 @@ The AI button is tiny. A big push button can go on the 4-pin UART socket **J5** 
 | Pin 3 | RX → level shifter → GPIO44 | contact 2 |
 | Pin 4 | TX | **do not connect** |
 
-Pin 1 beeps against the metal of the USB-C socket with a continuity tester. Nothing to
+![Button wires on the UART socket: black to GND, red to RX](hardware/uart-mod.png)
+
+For the [enclosure](hardware/README.md), solder the wires straight to the pins as in the photo. Pin 1 beeps against the metal of the USB-C socket with a continuity tester. Nothing to
 configure – the button works exactly like the AI button, including power on/off.
 
 - GPIO44 can't wake the ESP32 from deep sleep, which is why "off" is light sleep. If the radio
@@ -438,6 +441,7 @@ ThermoCam/
     web.*           Wi-Fi access point and web API (core 0, on demand)
     web_page.h      phone page (HTML/JS)
     dither_tables.h threshold matrices for Blue Noise and Halftone (generated)
+hardware/         3D-printable enclosure (STL, 3MF, STEP), parts list, assembly
 test/host/        PC tests and dithering demo
 tools/            gen_dither_tables.py
 flasher/          web flasher page (ESP Web Tools)
