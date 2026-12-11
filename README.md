@@ -79,6 +79,17 @@ works – or doesn't – please open an issue with its name and the serial log.
 **Print density** only works on V5X printers. The two V5G printers above ignore every heat
 command (tested with a 10-strip diagnosis print), so the setting is locked for them.
 
+## Install from the browser (no tools needed)
+
+**[sipoweon.github.io/thermo-printer](https://sipoweon.github.io/thermo-printer/)** – plug the
+camera in, click *Connect & install*, done. Works in Chrome or Edge on a computer (or Chrome on
+Android with an OTG adapter). On a first install tick *Erase device*; for updates leave it
+unticked to keep your settings. On macOS you may need the CH340 driver first (see
+[If the board isn't detected](#if-the-board-isnt-detected)).
+
+Firmware files for esptool are attached to every
+[release](https://github.com/sipoweon/thermo-printer/releases).
+
 ## Build and flash
 
 The `ThermoCam/` folder is a normal Arduino sketch (`ThermoCam.ino` + `src/`). It builds with
@@ -134,6 +145,24 @@ driver ("CH34XSER_MAC" from wch-ic.com): move `CH34xVCPDriver.app` to *Applicati
 it, *Install*, allow it under *System Settings → General → Login Items & Extensions → Driver
 Extensions*, reboot. The board then shows up as `/dev/cu.wchusbserial…`. A `/dev/cu.usbmodem…`
 is **not** the board.
+
+### Releases and the web flasher
+
+A GitHub Actions workflow (`.github/workflows/firmware.yml`) runs the PC tests and builds the
+firmware on every push to `main` and every pull request. Pushes to `main` also update the web
+flasher (`flasher/index.html` plus the firmware, packed by `tools/make_flasher.sh`). A version
+tag creates a release with the firmware images:
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+The version shows up in the first line of the serial log (`[ThermoCam] v0.1.0, Start …`);
+local builds say `dev`.
 
 ### Tests on the PC
 
@@ -411,6 +440,9 @@ ThermoCam/
     dither_tables.h threshold matrices for Blue Noise and Halftone (generated)
 test/host/        PC tests and dithering demo
 tools/            gen_dither_tables.py
+flasher/          web flasher page (ESP Web Tools)
+tools/make_flasher.sh  packs firmware + flasher page for GitHub Pages and releases
+.github/workflows/     CI: tests, build, web flasher, releases
 update.sh         git pull + build + flash + monitor
 ```
 

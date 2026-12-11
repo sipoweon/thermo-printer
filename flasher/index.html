@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThermoCam Flasher</title>
+<meta name="description" content="Install the ThermoCam firmware on an Elecrow AI Camera Module right from the browser.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #ffffff;
+    --text: #1c1c22;
+    --dim: #5f6068;
+    --line: #e3ded3;
+    --accent: #e09a00;
+    --accent-text: #1c1c22;
+    --code: #efeae0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121214;
+      --card: #1c1d21;
+      --text: #ebebeb;
+      --dim: #9a9ca4;
+      --line: #2c2d33;
+      --accent: #ffb000;
+      --accent-text: #121214;
+      --code: #26272c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.1rem; margin: 0 0 10px; }
+  p { margin: 0 0 12px; }
+  .tagline { color: var(--dim); margin-bottom: 28px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px 20px;
+    margin-bottom: 16px;
+  }
+  .install { text-align: center; padding: 28px 20px; }
+  .version { color: var(--dim); font-size: 0.9rem; margin-top: 12px; }
+  .btn {
+    font: 600 1.05rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 15px 30px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-text);
+    cursor: pointer;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  .warn { color: var(--text); background: var(--code); border-radius: 10px; padding: 12px 14px; display: block; }
+  ol, ul { margin: 0; padding-left: 1.3em; }
+  li { margin-bottom: 6px; }
+  li:last-child { margin-bottom: 0; }
+  code { background: var(--code); border-radius: 5px; padding: 1px 5px; font-size: 0.92em; }
+  a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  footer { color: var(--dim); font-size: 0.9rem; text-align: center; margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ThermoCam</h1>
+  <p class="tagline">A "ToyCamera PRO" for thermal cat printers – install the firmware on your
+    Elecrow AI Camera Module right from the browser.</p>
+
+  <section class="card install">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" class="btn">Connect &amp; install</button>
+      <span slot="unsupported" class="warn">Your browser can't talk to USB devices. Please use
+        Chrome or Edge on a computer, or Chrome on Android.</span>
+      <span slot="not-allowed" class="warn">The flasher only works over HTTPS.</span>
+    </esp-web-install-button>
+    <div class="version" id="version"></div>
+  </section>
+
+  <section class="card">
+    <h2>Before you start</h2>
+    <ul>
+      <li>Use <strong>Chrome or Edge</strong> on a computer (or Chrome on Android with a USB-OTG
+        adapter).</li>
+      <li>Use a USB-C cable that carries <strong>data</strong>, not just power.</li>
+      <li><strong>macOS:</strong> the board uses a WCH CH340 USB chip. If no port shows up, install
+        the WCH driver (CH34XSER_MAC from wch-ic.com) – see the
+        <a href="https://github.com/sipoweon/thermo-printer#if-the-board-isnt-detected">README</a>.</li>
+      <li>Close anything else using the port, e.g. a serial monitor or the Arduino IDE.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Install</h2>
+    <ol>
+      <li>Plug the camera into your computer.</li>
+      <li>Click <strong>Connect &amp; install</strong> and pick the port – usually
+        <code>USB Single Serial</code>, <code>wchusbserial…</code> or <code>CH340</code>.</li>
+      <li><strong>First install:</strong> tick <em>Erase device</em>.
+        <strong>Update:</strong> leave it unticked to keep your settings, saved printer and
+        phone Wi-Fi password.</li>
+      <li>Wait until it says the installation is complete (about a minute), then press
+        <strong>Reset</strong> on the camera.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>If it doesn't connect</h2>
+    <p>Put the board into download mode: hold the <strong>AI button</strong>, tap
+      <strong>Reset</strong>, release the AI button, then click <em>Connect &amp; install</em>
+      again. After flashing, tap Reset once more to start the camera.</p>
+  </section>
+
+  <footer>
+    <a href="https://github.com/sipoweon/thermo-printer">Source code &amp; build guide on GitHub</a>
+    · MIT license · flashing via <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>
+  </footer>
+</main>
+<script>
+  fetch("manifest.json")
+    .then((r) => r.json())
+    .then((m) => { document.getElementById("version").textContent = "Firmware " + m.version; })
+    .catch(() => {});
+</script>
+</body>
+</html>

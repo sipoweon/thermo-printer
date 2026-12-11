@@ -14,6 +14,11 @@
 #include "src/storage.h"
 #include "src/web.h"
 
+// Version: setzt der GitHub-Build (-DFW_VERSION=\"v0.1.0\"), sonst "dev"
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
+
 void setup() {
   Serial.begin(115200);
   // Startgrund: zweimal hintereinander POWERON heißt, der Start lief doppelt
@@ -21,7 +26,7 @@ void setup() {
                                         "TASK_WDT", "WDT",   "DEEPSLEEP", "BROWNOUT", "SDIO",
                                         "USB",   "JTAG",    "EFUSE", "PWR_GLITCH", "CPU_LOCKUP"};
   const int r = (int)esp_reset_reason();
-  Serial.printf("\n[ThermoCam] Start (%s) nach %lu ms\n",
+  Serial.printf("\n[ThermoCam] %s, Start (%s) nach %lu ms\n", FW_VERSION,
                 r >= 0 && r < (int)(sizeof kReason / sizeof *kReason) ? kReason[r] : "?",
                 (unsigned long)millis());
 
