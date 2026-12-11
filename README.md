@@ -81,14 +81,14 @@ command (tested with a 10-strip diagnosis print), so the setting is locked for t
 
 ## Install from the browser (no tools needed)
 
-**[sipoweon.github.io/thermo-printer](https://sipoweon.github.io/thermo-printer/)** – plug the
+**[sipoweon.github.io/toy-cam-pro](https://sipoweon.github.io/toy-cam-pro/)** – plug the
 camera in, click *Connect & install*, done. Works in Chrome or Edge on a computer (or Chrome on
 Android with an OTG adapter). On a first install tick *Erase device*; for updates leave it
 unticked to keep your settings. On macOS you may need the CH340 driver first (see
 [If the board isn't detected](#if-the-board-isnt-detected)).
 
 Firmware files for esptool are attached to every
-[release](https://github.com/sipoweon/thermo-printer/releases).
+[release](https://github.com/sipoweon/toy-cam-pro/releases).
 
 ## Build and flash
 
