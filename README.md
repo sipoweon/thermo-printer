@@ -13,7 +13,12 @@ The camera stays small; the printer can sit in your bag.
 > [Supported printers](#supported-printers)). Feedback, printer reports and ideas are very
 > welcome – please open an issue.
 
-<!-- TODO: video / GIF, photo of the camera and some real prints -->
+**▶ [Watch the 2-minute demo video](https://www.reddit.com/r/ThermalPrintCameras/comments/1yhixka/working_on_a_toycamera_pro/)** ·
+[Flash it from your browser](https://sipoweon.github.io/toy-cam-pro/) ·
+[Latest release](https://github.com/sipoweon/toy-cam-pro/releases/latest) ·
+[3D-printable enclosure](hardware/README.md)
+
+<!-- TODO: photo of the camera and some real prints -->
 
 ```
  ┌──────────────── Elecrow AI Camera ───────────────┐        BLE        ┌──────────────┐
