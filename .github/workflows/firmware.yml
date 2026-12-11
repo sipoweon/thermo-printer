@@ -77,7 +77,7 @@ jobs:
           files: dist/release/*
           generate_release_notes: true
           body: |
-            **Easiest:** flash it from the browser – https://sipoweon.github.io/thermo-printer/
+            **Easiest:** flash it from the browser – https://sipoweon.github.io/toy-cam-pro/
             (Chrome or Edge, USB cable, about a minute).
 
             **With esptool:**
