@@ -1,370 +1,94 @@
-# ThermoCam – Sofortbildkamera mit Thermodrucker
+# ThermoCam – a "ToyCamera PRO" for thermal cat printers
 
-Firmware für das **Elecrow AI Camera Module** (ESP32-S3R8, 2-MP-Kamera, 1,83"-Touchdisplay),
-die einen günstigen **Bluetooth-Thermodrucker** aus der „Fun Print"-Familie (hier: C15 Toy
-Instant Printer) direkt ansteuert. Das Ziel: schnell fotografieren, sofort drucken.
+Firmware that turns the **Elecrow AI Camera Module** (ESP32-S3, 2 MP camera, 1.83" touch
+display) into a fast little camera that prints over Bluetooth on cheap **thermal "cat
+printers"** (58 mm paper, the kind sold with kids' instant cameras).
 
-**Phase 1 (dieses Repo):** Der Drucker bleibt zusammengebaut. Das ESP32 verbindet sich per BLE
-wie die Fun-Print-App. **Phase 2:** eigenes 3D-gedrucktes Gehäuse (siehe unten).
+The idea: thermal printers are great creative tools, but the toy cameras around them are slow
+and give you almost no control. ThermoCam keeps the fun and adds what a photographer wants –
+a viewfinder that shows the real print, proper dithering, exposure control and no shutter lag.
+The camera stays small; the printer can sit in your bag.
+
+> **Status:** first public version. It works well with the two printers I own (see
+> [Supported printers](#supported-printers)). Feedback, printer reports and ideas are very
+> welcome – please open an issue.
+
+<!-- TODO: video / GIF, photo of the camera and some real prints -->
 
 ```
  ┌──────────────── Elecrow AI Camera ───────────────┐        BLE        ┌──────────────┐
- │ GC2145 ─► Vorschau im Thermo-Look ─► Auslösen    │  ───────────────► │  C15 / Fun   │
- │                 Core 1                 │         │   0xAE30-Dienst   │  Print-      │
- │                                        ▼         │                   │  Drucker     │
- │      Core 0: Warteschlange ─► Rastern 384 px ─► V5G/V5X-Protokoll    │  (384 Punkte)│
+ │ GC2145 ─► dithered viewfinder ─► shutter         │  ───────────────► │  cat printer │
+ │                 core 1                 │         │   0xAE30 service  │  (V5G / V5X) │
+ │                                        ▼         │                   │              │
+ │      core 0: print queue ─► dither 384 px ─► V5G/V5X protocol        │  384 dots    │
  └──────────────────────────────────────────────────┘                   └──────────────┘
 ```
 
-## Funktionen
+## Features
 
-- **Vorschau zeigt, was gedruckt wird:** Live-Bild wird mit derselben Pipeline wie der Druck
-  gerastert und in Papier-/Tintenfarben angezeigt – im Vollbild. Die Kamera startet ohne
-  Bedienelemente, ein Tipp blendet sie ein; nach 2 s ohne Berührung verschwinden sie wieder.
-- **Schnelles Auslösen:** Das Foto ist das gerade angezeigte Kamerabild (keine Umschaltung
-  der Auflösung). Bis zu **4 Fotos warten in der Warteschlange**, während der Drucker
-  arbeitet – du kannst also direkt weiter fotografieren. Rastern und Senden laufen auf dem
-  zweiten Kern, die Vorschau ruckelt dabei nicht.
-- **Druckformate:** **Full** (Vollbild) wie das Display (6:5 quer gehalten, 384×454, Standard),
-  **Square** 1:1 (384×384) und **Wide** 12:5 – zwei Vollbilder nebeneinander als langer
-  Streifen (384×908). Hochkant gehalten heißen sie 5:6 und 5:12.
-- **Vier Looks = vier Rasterverfahren:** Atkinson (kontrastreich), Stucki (weiche Verläufe),
-  Blue Noise (gleichmäßig, ohne Muster), Halftone (runde Punkte wie im Zeitungsdruck).
-- **Tonwert für Thermopapier:** Auto-Kontrast (Histogramm), Helligkeit, Kontrast, Gamma
-  (gleicht den „Punktzuwachs" des Thermodrucks aus), Schärfe.
-- **Drucker-Automatik:** sucht kompatible Drucker, verbindet sich, merkt sich den Drucker,
-  verbindet neu nach Abbruch. Protokoll (V5G/V5X) wird automatisch erkannt.
-- **2×-Zoom** durch doppeltes Tippen aufs Bild.
-- **Belichtungskorrektur** ±3 Blenden mit [− ☀ +] direkt im Sucher, **Querformat** als
-  Standard (alles gedreht, hochkant wählbar), **Auslöseton** über den eingebauten Lautsprecher
-  (fünf klassische Verschlussgeräusche zur Auswahl).
-- **Ein/Aus mit der AI-Taste:** 1 s halten = aus, ein Klick = an.
-- **Externer Auslöser** (optional) an der UART-Buchse, ohne an der winzigen AI-Taste zu löten.
-- **Akku-Anzeige** für Drucker und Kamera in der Vorschau, mit Ladeanzeige (Kamera-Akku nur
-  mit nachgerüstetem Messchip, siehe „Akku der Kamera“).
-- **Letztes Bild drucken**, Testdruck (bei V5X mit Streifen für Druckdichte 1–5), Papier vorschieben, Blitz/Dauerlicht über die Zusatz-LED.
-- **Englische Oberfläche** auf dem Display und auf der Handy-Seite.
-- **Einstellen am Handy:** Die Kamera öffnet auf Wunsch ein eigenes WLAN und zeigt einen
-  QR-Code. Auf der Handy-Seite lassen sich alle Einstellungen bequem ändern (die Vorschau auf
-  der Kamera zeigt die Wirkung sofort), Fotos fernauslösen (die Lampe blitzt kurz zur
-  Bestätigung) und **Bilder vom Handy drucken**.
-- **Alle Fotos auf microSD:** jedes Foto farbig als JPG, auf Wunsch zusätzlich das gedruckte
-  Schwarzweißbild als BMP – gespeichert im Hintergrund, ohne das Auslösen zu bremsen.
+- **What you see is what you print.** The live image runs through the same pipeline as the
+  print and is shown in paper/ink colors, full screen. Controls appear on tap and hide again
+  after 2 s.
+- **Four looks = four dithering algorithms:** Atkinson (punchy), Stucki (smooth gradients),
+  Blue Noise (even grain, no patterns), Halftone (round newspaper dots). Brightness,
+  contrast, gamma and sharpness per look, adjusted **with a live preview** behind the slider.
+- **Fast.** About 0.7 s from power-on to viewfinder (at 20 MHz camera clock), no shutter
+  lag – the photo is the frame you are looking at. Up to **4 photos queue up** while the
+  printer works, so you can keep shooting. Dithering and Bluetooth run on the second core,
+  the viewfinder doesn't stutter.
+- **Camera-like controls:** exposure compensation ±3 EV right in the viewfinder, 2× zoom by
+  double tap, landscape or portrait UI, one button on/off (click = on, hold 1 s = off).
+- **Print formats:** **Full** (exactly the viewfinder, 384×454 dots), **Square** (384×384) and
+  **Wide** – two frames side by side as a long panorama strip (384×908).
+- **Tuned for thermal paper:** auto contrast from the histogram, gamma to compensate dot gain,
+  a head-warming bar in the test print, adjustable tear-off margin in mm.
+- **Printer handling:** finds compatible printers, connects, remembers the printer,
+  reconnects after a drop, detects the protocol (V5G/V5X), shows the printer's battery.
+- **Phone as remote, no app:** the camera opens its own Wi-Fi and shows a QR code. The phone
+  page changes every setting (the camera preview shows the effect live), triggers the
+  shutter remotely and **prints photos from the phone**.
+- **microSD:** every shot is saved as a color JPG, optionally also the printed black & white
+  image as BMP – in the background, without slowing down the shutter.
+- **Extras:** five synthesized shutter sounds (Click, SLR, Rangefinder, Instant, Wind-on),
+  flash or steady light via the extra LED, "print last image", optional big external
+  shutter button, optional camera battery gauge.
 
-## Bedienung
+## What you need
 
-Die Vorschau füllt das ganze Display, und im Format **Vollbild** (Standard) wird genau
-dieser Ausschnitt gedruckt (384 × 454 Punkte, gleiches Seitenverhältnis wie das Display).
-Bei anderen Formaten ist der Bereich außerhalb des Drucks abgedunkelt. Die Bedienelemente
-sind groß und halten Abstand zu den runden Display-Ecken:
-
-Standard ist **quer** (Kamera gegen den Uhrzeigersinn gedreht):
-
-```
-   [☰]    ● MX06    [− ☀ +]     ← Belichtung (Sonne = Belichtung, kein Zoom)
-        🔍 2x tippen      +1      ← Zoom-Hinweis / aktuelle Korrektur (nur wenn nicht 0)
-
-   [‹]    •••• Atkinson      [›]
-```
-
-Hochkant steht der Druckerstatus in der zweiten Zeile links.
-
-| Aktion | Wirkung |
+| Part | Notes |
 |---|---|
-| **AI-Taste** (GPIO0) kurz | Foto aufnehmen und drucken (gedruckt wird beim Loslassen) |
-| **AI-Taste** 1 s halten | ausschalten (das Foto dieses Drucks wird verworfen) |
-| **AI-Taste** im ausgeschalteten Zustand | einschalten |
-| **Externer Auslöser** (optional, UART-Buchse) | wie die AI-Taste, auch zum Einschalten, siehe „Externer Auslöser“ |
-| Vorschau antippen | Bedienelemente aus-/einblenden (nach dem Einschalten ausgeblendet) |
-| **‹ / ›** unten | vorheriger / nächster **Look** (auch: Look-Anzeige antippen) |
-| **☰** oben links | Menü (Menu): Karten Phone, Look, Image & Print, Camera, SD card, Printer |
-| **− ☀ +** oben rechts | Belichtungskorrektur, eine Blende pro Tipp (−3 … +3) |
-| Doppelt aufs Bild tippen | Zoom 2x an/aus (auch: „tap 2x“ antippen, Menu → Image & Print, Handy-Seite) |
-| Status oben in der Mitte | Drucker suchen / wählen |
-| Wischen links/rechts | Look wechseln |
-| Wischen hoch/runter | Belichtung +/− (eine Blende je Wisch) |
+| [Elecrow AI Camera Module](https://www.elecrow.com/wiki/AI-Camera-Development-Board-Vision-Sensor-Board-Powered-By-ESP32.html) | ESP32-S3R8 (16 MB flash, 8 MB PSRAM), GC2145 camera, ST7789 240×284 touch display, speaker, microSD. Has a LiPo charger on board (charges over USB-C). |
+| LiPo battery | Mine is an **LP803450**. Check the connector and polarity against the module. |
+| Bluetooth thermal printer | A 58 mm "cat printer" that works with the *Fun Print*, *iPrint* or *Tiny Print* app – see [Supported printers](#supported-printers). |
+| microSD card (optional) | FAT32, for saving photos. |
+| Push button (optional) | Big external shutter, wired to the UART socket – see [External shutter button](#external-shutter-button). |
+| MAX17048 breakout (optional) | Battery level for the camera – see [Camera battery gauge](#camera-battery-gauge). |
 
-Status: grüner Punkt = verbunden, gelb = suche/verbinde, blau = druckt; blaue Zahl =
-Fotos in der Warteschlange. Status und Zoom-Hinweis sind zwei gleich große Pillen, die nicht
-über die Knöpfe wachsen (quer zusammen mittig zwischen Menüknopf und Belichtung); passt der Text nicht (quer mit Warteschlange oder Akku), bleibt nur
-der farbige Punkt. Das ☰-Symbol leuchtet orange, solange das WLAN an ist.
+## Supported printers
 
-**Zoom 2x:** Gedruckt wird die Bildmitte, halb so breit und halb so hoch, auf Druckgröße
-vergrößert. Das Bild ist dadurch etwas weicher; nach dem Rastern fällt das auf dem
-Thermopapier wenig auf. Unter dem Druckerstatus steht „tap 2x“; ist der Zoom an, steht
-dort orange „Zoom 2x“. Im Vollbild (Bedienelemente ausgeblendet) gibt es keinen Hinweis –
-den Zoom sieht man am Bild. Nach dem Einschalten ist der Zoom immer aus.
-Der Touch wird mehrmals pro Sucherbild abgefragt, damit der kurze Abstand zwischen zwei
-Tipps nicht verloren geht.
+| Printer | Reports as | Protocol | Status |
+|---|---|---|---|
+| C15 toy instant printer | `MX06` | V5G | tested – prints a portrait photo in about 2.7 s |
+| SC03h | `SC03h-xxxx` | V5G ("tiny" family) | tested |
 
-Den Zoom direkt am Sensor einzustellen (Mitte 640 × 480 ohne Verkleinerung, das wäre
-schärfer) wurde ausprobiert und wieder entfernt: Der Sensor lieferte dann die Bilder so
-schnell, dass fast nur noch unvollständige Bilder ankamen und der Sucher stehen blieb.
+Other printers of the same families should work: classic cat printers (GB01, GT01, MX05,
+MX06, MX10 …), V5X devices (MXW01, C17, X1/X2, many kids' cameras) and the "tiny" family
+(SC03h, FC02, X2H, GB0x …). The firmware detects the protocol on connect. If your printer
+works – or doesn't – please open an issue with its name and the serial log.
 
-**Akku des Druckers:** Neben dem Druckernamen erscheint ein Batteriesymbol. Drucker der
-V5X-Familie (z. B. MXW01) melden den Füllstand in Prozent, das Symbol zeigt ihn an. Die
-klassischen V5G-Drucker (GB01, MX06 …) melden laut den bekannten Protokollbeschreibungen nur
-„Battery low“: Dann wird das Symbol rot und es kommt einmal ein Hinweis. Die Kamera fragt
-den Status im Leerlauf jede Minute ab. Alle Meldungen des Druckers stehen im seriellen
-Monitor (`[printer] Meldung: …`) – falls ein Drucker doch mehr verrät, lässt es sich dort
-herausfinden.
+**Print density** only works on V5X printers. The two V5G printers above ignore every heat
+command (tested with a 10-strip diagnosis print), so the setting is locked for them.
 
-**Laden:** Über die USB-C-Buchse lädt der Akku immer, ob die Kamera an oder aus ist. Das
-macht der Ladechip allein, ohne Firmware. Eingeschaltet geht ein Teil des Stroms an die
-Kamera, das Laden dauert dann länger. Die rote Power-LED hängt an der 3,3-V-Versorgung, die
-nie abschaltet. Sie leuchtet deshalb auch ausgeschaltet und zieht dabei etwa 0,3 mA, etwa so
-viel wie der ESP32 im leichten Schlaf. Wer den Strom sparen will, lötet die LED D6 oder ihren
-Vorwiderstand R43 (5,1 kΩ) aus.
+## Build and flash
 
-**Akku der Kamera:** Die Elecrow-Platine misst ihren Akku nicht. Der Ladechip (TP4059)
-meldet „lädt“ und „voll“ nur an die zweifarbige LED auf der Platine, und die Akkuspannung
-führt an keinen ESP32-Pin. Für eine Anzeige braucht es einen kleinen Akku-Messchip
-**MAX17048** (oder MAX17049), z. B. das Breakout von Adafruit (Produkt 5580). Die Firmware
-findet ihn beim Start selbst (I2C-Adresse 0x36). Dann zeigt die zweite Pille unter dem
-Druckerstatus rechts ein Kamera-Symbol mit Batterie:
+The `ThermoCam/` folder is a normal Arduino sketch (`ThermoCam.ino` + `src/`). It builds with
+**PlatformIO** (what I use and test with) or with the **Arduino IDE**.
 
-- **Füllstand:** in fünf Stufen im Symbol, rot unter 15 %.
-- **Laden:** grün mit gelbem Blitz, solange der Akku messbar voller wird (über etwa 2 % pro
-  Stunde). Ist er voll, verschwindet der Blitz.
-- **Platz:** Hochkant wie quer entfällt dafür der Text „tap 2x“, die Lupe bleibt.
+### PlatformIO (recommended)
 
-Anschluss (die Pads P1–P4 sind 1,5 mm groß und liegen am Platinenrand):
-
-| Messchip | Kamera |
-|---|---|
-| GND | P2 (Masse) |
-| VIN (Versorgung der I2C-Pegel) | P1 (3,3 V) |
-| SDA | P3 (GPIO16) |
-| SCL | P4 (GPIO15) |
-| Akku + / − | parallel zum Akku: die beiden Akku-Leitungen anzapfen oder den Akku über den Chip anschließen |
-
-Wichtig: Die I2C-Leitungen des Moduls dürfen nur auf 3,3 V hochgezogen sein. Bei Modulen, die
-SDA/SCL auf die Akkuspannung (bis 4,2 V) ziehen, deren Pull-up-Widerstände entfernen. Beim
-Adafruit-Modul geht das über VIN, das deshalb an 3,3 V gehört.
-
-**Belichtung:** Die Korrektur gilt für alle Looks. Nach dem Einschalten steht sie immer auf 0. Ist sie nicht 0,
-leuchtet die Sonne orange und der Wert (z. B. `+1`) steht darunter. Sie wirkt wie eine
-längere/kürzere Belichtung: „+“ macht Mitteltöne heller und lässt helle Stellen ausfressen,
-„−“ umgekehrt – anders als „Brightness“ im Look, die alles gleichmäßig verschiebt.
-Deshalb gehört sie nicht zum Look: Der Look ist der Stil, die Belichtung passt das Bild an
-das Licht der Situation an, wie das Belichtungsrad an einer Kamera.
-**Letztes Bild drucken** gibt es im Menü (Printer → „Print last image“) und auf der
-Handy-Seite.
-
-**Format Wide:** Der Sucher zeigt einen breiten Streifen, oben und unten abgedunkelt. Gedruckt
-wird er über die doppelte Länge eines Vollbilds (384 × 908 Punkte, ca. 11 cm). Dafür nutzt
-er nur einen schmalen Teil des Kamerabilds (ca. 200 × 480 Pixel) und wirkt deshalb etwas
-weicher als Vollbild.
-
-**Druckdichte (1–5):** wie heiß der Druckkopf wird. 1 = sehr hell, 3 = normal, 5 = satt
-schwarz. Mehr Hitze gibt tieferes Schwarz, feine Grautöne laufen dann aber eher zu. Welche
-Stufe zum eingelegten Papier passt, zeigt der Testdruck.
-
-**Nur bei V5X-Druckern einstellbar.** Bei V5G-Druckern ist die Druckdichte gesperrt (an der
-Kamera grau mit „auto“, am Handy ausgegraut): Ein Diagnosedruck mit dem C15 (meldet sich als
-MX06) hat gezeigt, dass er keinen der Hitze-Befehle beachtet – weder `F2` (Dichte 50 / 180 /
-gar nicht gesendet) noch `AF` (Energie 3000 / 30000), `A4` (Schwärzung), das Motortempo
-(`BD` 8 / 60) oder den Textmodus (`BE 01`). ThermoCam schickt bei V5G deshalb immer die Werte
-der Fun-Print-App für „normal“ (`F2` 180, `A4` 3, `AF` 10000). Ist kein Drucker verbunden,
-zählt die Protokollwahl im Menü Printer (nur „V5X“ schaltet die Dichte frei).
-Bei V5X geht die Dichte als eigener Befehl (`A2`, 0x58–0x62) an den Drucker.
-
-Genauso verhält sich der **SC03h** (Tiny-Familie, siehe unten): Eine Hitze-Diagnose mit zehn
-Streifen (`A4` 1 / 5, `AF` 3000 / 60000, Tempo 8 / 60, `F2` 200, Textmodus, mit und ohne
-`A3`/`A6`-Lattice) sah in allen Streifen gleich aus. Er bekommt deshalb immer die Werte der
-Tiny-Print-App (`A4` 3, `AF` 20000, ohne `F2` und ohne `A3`/`A6`-Lattice). Die Diagnose ist
-danach wieder aus dem Menü geflogen; zum Prüfen eines Druckers reicht der Testdruck.
-
-Dabei fiel außerdem auf: **Nach einer Pause druckt der kalte Druckkopf die ersten
-Millimeter deutlich blasser** (auf dickem Papier fast unsichtbar), danach bleibt die
-Schwärzung gleich. Der Testdruck beginnt deshalb mit einem schwarzen Balken, der den Kopf
-vorwärmt.
-
-Auf dem Gerät und am
-Handy steht die Erklärung direkt bei der Einstellung (ebenso bei Drucktempo, Abreißrand und
-Format).
-
-**Ausrichtung:** Standard ist „Landscape“ (Kamera gegen den Uhrzeigersinn gedreht,
-Oberkante zeigt nach links). Menu → Camera → **Orientation** stellt „Portrait“ ein. Das Sucherbild muss dafür nicht gedreht werden – Kamera und Display drehen sich
-ja gemeinsam. Gedreht werden alle Bedienelemente, Menüs und das Antippen/Wischen. Gedruckt
-wird wie immer über die Papierbreite; dreht man den Streifen, ist es ein Querformat-Foto.
-Die Fotos auf der SD-Karte werden gedreht gespeichert, damit sie am Rechner aufrecht stehen.
-Automatisch drehen geht nicht: Die Platine hat keinen Lagesensor. Mit einem kleinen
-Beschleunigungssensor am I2C-Anschluss (P1–P4) ließe sich das nachrüsten.
-
-**Ein/Aus:** AI-Taste 1 s halten – nach 0,4 s erscheint „Powering off …“ mit Fortschritt,
-loslassen bricht ab. Danach sind Display, WLAN und Bluetooth aus und die Kamera im leichten
-Schlaf. Zum Einschalten die AI-Taste oder den externen Auslöser **einmal klicken**: Die
-Kamera startet beim Loslassen neu. GPIO0 ist der Boot-Pin, wäre er beim Neustart
-noch gedrückt, bliebe der ESP32 im Flash-Modus hängen. Reset schaltet ebenfalls ein. Das
-Druckbild einer langen Betätigung wird nicht gedruckt. Wer die Taste nach dem Einschalten noch hält, löst dadurch kein Foto aus.
-
-**Externer Auslöser:** Die AI-Taste sitzt winzig auf der Platine. Ein großer Taster lässt
-sich stattdessen an die 4-polige UART-Buchse J5 anschließen (HY2.0, 2,0 mm Raster,
-Durchsteckmontage):
-
-| J5 | Signal | Taster |
-|---|---|---|
-| Pin 1 | Masse | Kontakt 1 |
-| Pin 2 | 5-V-Eingang (lädt den Akku) | **nicht anschließen** |
-| Pin 3 | RX → Pegelwandler → GPIO44 | Kontakt 2 |
-| Pin 4 | TX | **nicht anschließen** |
-
-Pin 1 findet der Durchgangsprüfer: Er piept gegen das Metall der USB-C-Buchse. Einstellen
-muss man nichts. Der Taster wirkt genau wie die AI-Taste: auslösen, 1 s halten = aus, ein
-Klick = an.
-
-- **Warum leichter Schlaf:** GPIO44 kann den ESP32 nicht aus dem Tiefschlaf wecken, deshalb
-  ist „aus“ ein leichter Schlaf (WLAN und Bluetooth aus). Der ESP32 allein zieht dabei etwa
-  0,25 mA, grob doppelt so viel wie die ganze Platine vorher im Tiefschlaf. Ein Akku mit
-  1000 mAh hält ausgeschaltet so eher 2–3 Monate (geschätzt, nicht gemessen). Hängt beim
-  Ausschalten der Funk (etwa mitten im Druck), fällt die Kamera in den Tiefschlaf zurück.
-  Dann weckt nur die AI-Taste oder Reset.
-- **Kein serieller Eingang mehr:** Die Ausgabe im seriellen Monitor bleibt, Eingaben über RX
-  zählen als Tastendruck. Die Firmware liest keine Eingaben, daher stört das normal nicht.
-- **USB:** An RX hängt auch der USB-Seriell-Chip (CH340). Steckt USB, hält er die Leitung
-  auf High, ein Tastendruck zieht seinen Ausgang kurz gegen Masse. Kurzes Drücken ist
-  unkritisch, beim Flashen aber nicht drücken. Ohne USB liegen an Pin 3 etwa 3,3 V
-  (gemessen: 3,28 V).
-
-**Auslöseton:** Verschlussgeräusch über den eingebauten Lautsprecher; Menu → Camera →
-**Shutter sound** wählt aus einer Liste, beim Antippen ist der Ton gleich zu hören:
-
-| Ton | Klang |
-|---|---|
-| Off | still |
-| Click | einfacher Verschluss, auf und zu (Standard) |
-| SLR | Spiegelreflex: Spiegel schlägt hoch, Verschluss, Spiegel zurück |
-| Rangefinder | leises, feines Klicken eines Zentralverschlusses |
-| Instant | Klick, dann surrt der Motor das Bild heraus (0,8 s) |
-| Wind-on | Klick, dann Filmtransport mit Sperrklinke |
-
-Die Geräusche werden beim Start bzw. bei der Auswahl berechnet (keine Audiodateien). Der
-Verstärker ist nur während des Tons eingeschaltet.
-
-**Menü:** Die Oberfläche auf dem Display und auf der Handy-Seite ist englisch. Die Startseite
-zeigt sechs Karten mit dem aktuellen Stand darunter: **Phone** (QR-Code fürs Einstellen am
-Handy), **Look**, **Image & Print** (Exposure, Format, Print density, Print speed, Tear-off
-margin in mm (0–30, Standard 5 mm), Zoom 2x, Mirror, Upside down), **Camera** (Orientation, Shutter sound, Light, Display
-brightness (1–10), Camera clock, Power off), **SD card** und **Printer**
-(Test print, Feed paper, Print last image, Find printer, Protocol, Forget
-printer). Eine Karte antippen öffnet ihre kurze Liste, längere Listen scrollen mit dem
-Finger. Zahlenwerte öffnen eine eigene Seite mit großen **−** / **+**-Tasten. Bei den
-Werten des Looks (Brightness, Contrast, Gamma, Sharpness) läuft dahinter das Sucherbild
-weiter, unten liegt nur ein schmales Feld mit − Wert + – die Wirkung ist sofort zu sehen.
-Auswahlen Auswahlen (Look, Format, Print speed, Shutter sound, Light, …) öffnen eine Liste, in
-der die aktuelle Wahl markiert ist – antippen wählt. Schalter (On/Off) wechseln direkt.
-„Back“ führt Seite für Seite zurück. Ein Druck auf den Auslöser im Menü führt nur zurück
-zum Sucher; das Foto macht erst der nächste Druck.
-
-### Looks
-
-Es gibt vier feste **Looks**, je eines der vier Rasterverfahren, die sich sichtbar
-unterscheiden. Name und Raster eines Looks stehen fest; einstellbar bleiben je Look
-Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast (Menu → Look oder Handy, Tab
-**Looks**). Wechseln mit ‹ › im Sucher.
-
-| Look | Wirkung |
-|---|---|
-| Atkinson | gibt nur 6/8 des Rundungsfehlers weiter: kräftig, helle und dunkle Bereiche kippen nach Weiß/Schwarz – klassischer Mac-Look |
-| Stucki | ganzer Fehler auf 12 Nachbarn verteilt: genaue Grautöne, weichste Verläufe, etwas weniger scharf |
-| Blue Noise | gleichmäßiges Korn ohne Muster und Würmer, wie Filmkorn |
-| Halftone | runde Punkte im 45°-Raster (~36 lpi) wie im Zeitungsdruck – Retro |
-
-Blue Noise und Halftone sind Schwellenmatrizen; `tools/gen_dither_tables.py` erzeugt sie
-(`ThermoCam/src/dither_tables.h`). Bayer und Threshold gibt es als Look nicht mehr; ältere
-gespeicherte Looks bekommen beim Update wieder ihr festes Raster und ihren festen Namen.
-
-**Look zurücksetzen** („Reset look“ auf der Handy-Seite unter den Look-Reglern oder Menu → Look, dort zweimal
-tippen) stellt Helligkeit, Kontrast, Gamma, Schärfe und Auto-Kontrast des gewählten Looks
-wieder auf die Werkswerte.
-
-### Einstellen am Handy
-
-1. **☰** → Karte **Phone** – das Display zeigt einen QR-Code.
-2. QR-Code mit der Handy-Kamera scannen → „Mit WLAN ThermoCam-xxxx verbinden".
-3. Sobald das Handy verbunden ist, zeigt das Display einen **zweiten QR-Code** – auch den mit
-   der Handy-Kamera scannen. Die Seite öffnet sich dann im normalen Browser (Safari/Chrome).
-   Alternativ `http://192.168.4.1` von Hand eingeben.
-4. Sobald die Seite offen ist, springt die Kamera zurück zur Live-Vorschau – Änderungen am
-   Handy sind dort sofort zu sehen.
-
-Die Seite ist wie die Kamera aufgebaut, mit vier Tabs unten:
-**Camera** (Drucker-Status, Look ‹ ›, Belichtung − ☀ +, großer Auslöser, Print last image / Feed
-paper / Test print), **Looks** (Look wählen, Brightness, Contrast, Gamma, Sharpness),
-**From phone** (Bild vom Handy drucken) und **Settings** (Image & Print, Camera,
-SD-Karte, Drucker, WLAN beenden, Ausschalten).
-
-**Vollbild:** Unter Android geht die Seite beim ersten Antippen in den Vollbildmodus.
-Safari auf dem iPhone kann das nicht. Dort über Teilen → **„Zum Home-Bildschirm“** ein
-App-Symbol anlegen: Von dort startet die Seite ohne Browserleisten, solange das Handy mit
-dem Kamera-WLAN verbunden ist.
-
-Warum zwei Codes? Würde sich die Seite von selbst öffnen (wie ein Hotel-WLAN-Login), liefe
-sie in einem Mini-Fenster, in dem man keine Fotos auswählen kann. Die Kamera meldet dem
-Handy deshalb „Internet ok“, und die Seite wird im richtigen Browser geöffnet.
-
-Das WLAN-Passwort wird einmal zufällig erzeugt und bleibt gleich, das Handy verbindet sich
-später also wieder von selbst. Das WLAN schaltet sich ab über „Turn off Wi-Fi" (Handy),
-„Wi-Fi off" (Kamera) oder nach 10 Minuten ohne verbundenes Handy. Solange es läuft, steht
-das ☰-Symbol orange. WLAN und Bluetooth teilen sich die Antenne – Drucke können
-währenddessen etwas länger dauern.
-
-**Bild vom Handy drucken:** „Choose photo“ → das Handy verkleinert es auf 384 Punkte Breite
-(„Print landscape photos lengthwise“: um 90° gedreht über die Papierlänge, also größer) und schickt es als Graustufenbild; gerastert wird auf
-der Kamera mit dem aktuellen Look.
-
-### Fotos auf der microSD-Karte
-
-Karte (FAT32) einstecken – jedes Foto wird automatisch gespeichert:
-
-```
-ThermoCam/IMG_0001.jpg        Farbfoto, Bildausschnitt des Formats in Kameraauflösung
-ThermoCam/IMG_0001_druck.bmp  genau das gedruckte Schwarzweißbild (384 Punkte breit, 203 dpi)
-```
-
-Menu → **SD card → Save**: *Off*, *Photo* (nur JPG) oder *Photo+print* (Standard).
-Die Nummerierung zählt nach dem höchsten vorhandenen Bild weiter. Eine später eingesteckte
-Karte wird beim nächsten Foto (spätestens nach einer Minute) oder über **Karte prüfen**
-erkannt. Auf der Handy-Seite steht, wie viele Bilder auf der Karte sind und wie viel Platz
-frei ist. Bilder vom Handy werden nicht gespeichert (die hast du ja schon).
-
-## Bauen und Flashen
-
-Der Ordner `ThermoCam/` ist ein normaler Arduino-Sketch (`ThermoCam.ino` + `src/`). Er lässt
-sich mit der **Arduino IDE** (empfohlen) oder mit **PlatformIO** bauen.
-
-### Arduino IDE (empfohlen)
-
-1. [Arduino IDE 2](https://www.arduino.cc/en/software) installieren.
-2. **Boardverwalter** (linke Leiste, Board-Symbol): nach `esp32` suchen und
-   **„esp32 by Espressif Systems"** in Version **3.3.x** installieren.
-3. **Bibliotheksverwalter** (Bücher-Symbol): **LovyanGFX** (von lovyan03) und
-   **NimBLE-Arduino** (von h2zero, Version 2.x) installieren.
-4. **Datei → Öffnen…** → `ThermoCam/ThermoCam.ino`.
-5. Unter **Werkzeuge** einstellen:
-
-   | Einstellung | Wert |
-   |---|---|
-   | Board | ESP32S3 Dev Module |
-   | USB CDC On Boot | Disabled |
-   | CPU Frequency | 240 MHz |
-   | Flash Mode | QIO 80 MHz |
-   | Flash Size | 16 MB (128 Mb) |
-   | Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
-   | PSRAM | OPI PSRAM |
-   | Upload Speed | 921600 |
-   | Port | der Port des Boards (z. B. `/dev/cu.usbserial-…` / `COM5`) |
-
-   Die Firmware ist ca. 2,3 MB groß, das Standard-Partitionsschema (1,2 MB) reicht **nicht**.
-6. **Hochladen** (Pfeil-Symbol). Danach **Werkzeuge → Serieller Monitor**, 115200 Baud.
-
-### PlatformIO
-
-`platformio.ini` nutzt die **pioarduino**-Plattform (Arduino-ESP32 3.x – Elecrow selbst
-nutzt 3.2), 16 MB Flash, OPI-PSRAM. Abhängigkeiten: LovyanGFX 1.2.36, NimBLE-Arduino 2.5.2.
-pioarduino braucht ein Python **mit `lzma`-Modul**; das von der VS-Code-Erweiterung
-mitgebrachte Python hat das auf manchen Macs nicht.
+`platformio.ini` uses the **pioarduino** platform (Arduino-ESP32 3.x), 16 MB flash, OPI PSRAM,
+LovyanGFX 1.2.36 and NimBLE-Arduino 2.5.2. pioarduino needs a Python **with the `lzma`
+module** – the Python bundled with the VS Code extension lacks it on some Macs.
 
 ```bash
 pio run -t upload
@@ -374,249 +98,351 @@ pio run -t upload
 pio device monitor
 ```
 
-### Updates einspielen (empfohlen)
+Optional: copy `platformio_local.example.ini` to **`platformio_local.ini`** and put your USB
+port in it (`ls /dev/cu.*`). Git ignores that file. After that, `./update.sh` pulls the latest
+version, builds, flashes and opens the serial monitor (`./update.sh --no-pull` skips the pull).
 
-Einmal einrichten:
-1. Projekt per **git clone** holen (nicht als ZIP), damit Updates mit `git pull` kommen.
-2. `platformio_local.example.ini` als **`platformio_local.ini`** kopieren und den Port des
-   Boards eintragen (`ls /dev/cu.*`). Diese Datei verwaltet Git nicht – sie bleibt bei
-   Updates erhalten.
+### Arduino IDE
 
-Danach ist jedes Update ein Befehl im Projektordner (holt die neue Version, baut, lädt hoch
-und öffnet den seriellen Monitor; beenden mit Strg+C):
+1. Install [Arduino IDE 2](https://www.arduino.cc/en/software).
+2. Boards Manager: install **"esp32 by Espressif Systems"** version **3.3.x**.
+3. Library Manager: install **LovyanGFX** (lovyan03) and **NimBLE-Arduino** (h2zero, 2.x).
+4. Open `ThermoCam/ThermoCam.ino`.
+5. Tools menu:
 
-```bash
-./update.sh
-```
+   | Setting | Value |
+   |---|---|
+   | Board | ESP32S3 Dev Module |
+   | USB CDC On Boot | Disabled |
+   | CPU Frequency | 240 MHz |
+   | Flash Mode | QIO 80 MHz |
+   | Flash Size | 16 MB (128 Mb) |
+   | Partition Scheme | **Custom** |
+   | PSRAM | OPI PSRAM |
+   | Upload Speed | 921600 |
 
-Nur die eigenen lokalen Änderungen hochladen, ohne `git pull`: `./update.sh --no-pull`.
+   The firmware is about 3.6 MB – bigger than every built-in partition scheme for this board.
+   With **Custom**, the IDE uses `ThermoCam/partitions.csv` (6.25 MB per app slot).
+6. Upload, then open the serial monitor at 115200 baud.
 
-### Falls das Board beim Flashen nicht erkannt wird
+### If the board isn't detected
 
-AI-Taste (= BOOT/GPIO0) gedrückt halten, kurz Reset drücken, loslassen, erneut hochladen.
+Hold the AI button (= BOOT/GPIO0), tap Reset, release, upload again.
 
-**macOS:** Der USB-Seriell-Chip des Boards ist ein **WCH CH340** (USB-ID `1a86:7522`). Diese
-Variante braucht den WCH-Treiber („CH34XSER_MAC" von wch-ic.com): `CH34xVCPDriver.app` in
-den Ordner *Programme* legen, öffnen, *Install*, dann unter *Systemeinstellungen → Allgemein →
-Anmeldeobjekte & Erweiterungen → Treibererweiterungen* freigeben und neu starten. Danach
-erscheint das Board als `/dev/cu.wchusbserial…`. Ein `/dev/cu.usbmodem…` ist **nicht** das
-Board (z. B. ein Monitor). Den Port in `platformio_local.ini` als
-`upload_port`/`monitor_port` eintragen.
+**macOS:** the USB-serial chip is a **WCH CH340** (USB ID `1a86:7522`) and needs the WCH
+driver ("CH34XSER_MAC" from wch-ic.com): move `CH34xVCPDriver.app` to *Applications*, open
+it, *Install*, allow it under *System Settings → General → Login Items & Extensions → Driver
+Extensions*, reboot. The board then shows up as `/dev/cu.wchusbserial…`. A `/dev/cu.usbmodem…`
+is **not** the board.
 
-### Tests am PC
+### Tests on the PC
 
-Protokoll, Bildverarbeitung und das Übernehmen alter Einstellungen sind
-plattformunabhängig und werden am PC getestet – die Pakete werden gegen die Bytefolgen der
-Reverse-Engineering-Projekte geprüft:
+Protocol, image processing and settings migration are platform-independent and tested on the
+PC; the packets are checked against the byte sequences of the reverse-engineering projects:
 
 ```bash
 ./test/host/run.sh
 ```
 
-## Erste Inbetriebnahme
+## First start
 
-1. Drucker einschalten (Fun-Print-App auf dem Handy schließen – der Drucker nimmt nur
-   eine Verbindung an).
-2. ThermoCam starten. Sie sucht automatisch nach Druckern, die den Dienst `0xAE30/0xAF30`
-   anbieten oder einen bekannten Namen haben, und merkt sich den ersten Treffer. Ist der
-   gespeicherte Drucker nicht zu sehen, nimmt sie den stärksten anderen und merkt sich dann
-   diesen. Alle gefundenen Geräte stehen im seriellen Monitor (`[printer] gefunden: …`).
-   Wird nichts gefunden: Status oben in der Mitte antippen → Liste aller BLE-Geräte → Drucker
-   antippen (Einträge mit ✓ sehen kompatibel aus).
-3. **Menu → Printer → Test print.** Ein schwarzer Kopfbalken (wärmt den Druckkopf vor),
-   darunter ein Streifen mit Graustufen, Vollschwarz, Haarlinien und kleiner Schrift
-   (ca. 9 mm), immer mit Stucki und neutraler Tonkurve gerastert, unabhängig vom Look. Bei
-   V5X-Druckern sind es fünf Streifen mit **Druckdichte 1 bis 5**, die eingestellte ist
-   markiert. Jeder Streifen ist dann ein eigener Druckauftrag (die Dichte wird pro Auftrag
-   gesetzt), ohne Vorschub dazwischen; die Kamera schiebt sie nach, sobald in der
-   Warteschlange Platz ist. Richtig ist die niedrigste Dichte, bei der das Schwarz satt ist,
-   ohne dass die dunklen Stufen und die Linien zulaufen. Der Testdruck ersetzt nicht das
-   „letzte Bild“.
-4. Im seriellen Monitor steht, welches Protokoll erkannt wurde, z. B.
-   `verbunden mit C15, MTU 247, Protokoll V5X, AE03 ja`.
+1. Switch the printer on and close its phone app (the printer accepts only one connection).
+2. Start ThermoCam. It scans for printers offering the `0xAE30`/`0xAF30` service or a known
+   name and remembers the first one. If nothing is found: tap the status at the top center
+   → list of all BLE devices → tap your printer (entries with ✓ look compatible).
+3. **Menu → Printer → Test print.** A black bar (warms up the head), then gray steps, solid
+   black, hairlines and small text – always Stucki with a neutral curve, independent of the
+   look. On V5X printers you get five strips with **density 1 to 5**; pick the lowest one
+   where black is solid without the dark steps filling in.
+4. The serial monitor shows the detected protocol, e.g.
+   `verbunden mit MX06, MTU 248, Protokoll V5G` (log messages are German for now).
 
-Getestet: Der **C15 toy instant meldet sich als `MX06` und spricht V5G** (MTU 248,
-Druck eines Hochformat-Fotos ≈ 2,7 s). `MX06` ist fest als V5G eingetragen, die Probe
-beim Verbinden entfällt.
+## Using the camera
 
-## Recherche: Wie funktionieren die „Fun Print"-Drucker?
+Default orientation is **landscape** (camera rotated counter-clockwise):
 
-Diese Drucker (oft als „Cat Printer" verkauft: GB01, MX05/06/10, MXW01, viele
-Kinder-Sofortbildkameras) sprechen kein ESC/POS, sondern ein eigenes BLE-Protokoll. Die
-Fun-Print-App (Android-Paket `com.fun.mxw`) bedient laut TiMini-Print zwei Familien:
+```
+   [☰]    ● MX06    [− ☀ +]     ← exposure compensation
+        🔍 tap 2x       +1      ← zoom hint / current correction (only if not 0)
 
-**Gemeinsam:** BLE-Dienst `0xAE30` (manchmal `0xAF30`), Schreiben auf `0xAE01`,
-Antworten/Notifications auf `0xAE02`. Rahmen:
-`Präfix(2) | Befehl | 00 | Länge(LE, 2) | Nutzdaten | CRC-8 | FF`.
-CRC-8: Polynom 0x07, Startwert 0, nur über die Nutzdaten. Bildzeilen haben 384 Punkte =
-48 Byte, **LSB zuerst**, 1 = schwarz.
+   [‹]    •••• Atkinson      [›]
+```
 
-**V5G** (Präfix `51 78`, klassische Cat Printer):
-`A3` Status → `A4` Schwärzung (0x31–0x35) → `A6` „Lattice"-Start → `AF` Energie →
-`BE 00` Bildmodus → `BD` Motortempo → je Zeile ein `A2`-Paket → `BD` → `A1` →
-`A6` „Lattice"-Ende → `A3`. Flusskontrolle: Notification `AE 10` = Pause, `AE 00` = weiter.
-Status-Byte: 0x01/0x09 kein Papier, 0x04 überhitzt, 0x08 Akku schwach.
+| Action | Result |
+|---|---|
+| **AI button** click | take a photo and print it (printed on release) |
+| **AI button** hold 1 s | power off (the photo of this press is discarded) |
+| **AI button** while off | power on (one click) |
+| Shutter while in a menu | back to the viewfinder (no photo) |
+| Tap the viewfinder | show / hide controls (they hide by themselves after 2 s) |
+| **‹ / ›** or swipe left/right | previous / next **look** |
+| **− ☀ +** or swipe up/down | exposure, one stop per tap (−3 … +3) |
+| Double tap the image | 2× zoom on/off |
+| Status at the top | find / choose printer |
+| **☰** | menu |
 
-**V5X** (Präfix `22 21`, neuere Geräte wie MXW01, C17, viele Kinderkameras):
-- Verbindung: `B1` (Firmware-Info; letzte Ziffer = Druckkopftyp).
-- Der Drucker kann eine **Signatur-Challenge `B3`** (10 Byte) schicken – Antwort ist ein
-  HMAC-SHA256 mit einem zeitabhängigen Schlüssel (in `protocol.cpp` implementiert).
-- Druck: `A2` Dichte (0x58…0x62) → `A9` Start (Höhe, 0x30 = 48 Byte/Zeile, Modus; **ohne**
-  CRC/FF) → Drucker antwortet `A9 00` (OK) oder `A9 01` (beschäftigt, wiederholen) →
-  **gesamtes Raster am Stück über `0xAE03`** → `AD` Abschluss. Während des Drucks meldet
-  der Drucker `A1`-Status (Zustand, Akku, Temperatur, Fehler).
-- Wichtig: `A3` mit `22 21`-Präfix bewegt bei V5X das Papier – nicht zum Statusabfragen
-  benutzen.
+Status dot: green = connected, yellow = searching/connecting, blue = printing; a blue number
+is the number of queued photos. The ☰ icon turns orange while Wi-Fi is on.
 
-**Tiny** (z. B. SC03h, FC02, X2H, GB01–GB06): dieselben Pakete wie V5G (Präfix `51 78`,
-gleiche Bitreihenfolge), die Kamera zeigt deshalb „V5G“ an. Unterschied: kein `F2`, kein
-`A3`/`A6`-Lattice am Anfang, `AF` 20000. Die Hitze regelt der SC03h selbst (getestet).
-Erkannt wird die Familie am Bluetooth-Namen. TiMini-Print führt diese Drucker mit Vorliebe für klassisches Bluetooth
-(SPP), das der ESP32-S3 nicht kann; gedruckt wird über BLE.
+**Menu:** six cards – **Phone** (QR code), **Look**, **Image & Print** (Exposure, Format,
+Print density, Print speed, Tear-off margin 0–30 mm, Zoom 2x, Mirror, Upside down), **Camera**
+(Orientation, Shutter sound, Light, Display brightness, Camera clock, Power off), **SD card**
+and **Printer** (Test print, Feed paper, Print last image, Find printer, Protocol, Forget
+printer). Numbers open a page with big − / + buttons; for the look values the live viewfinder
+keeps running behind a slim − value + bar. Choices (look, format, sound …) open a list.
 
-Die Firmware probiert beim Verbinden zuerst die harmlose V5X-Infoabfrage (`B1`) und dann die
-V5G-Statusabfrage (`A3`) und nimmt das Protokoll, das antwortet. Notfalls unter Menu → Printer →
-„Protocol" fest einstellen.
+### Looks
 
-### Quellen
+| Look | Character |
+|---|---|
+| Atkinson | passes on only 6/8 of the error: punchy, lights and darks snap to white/black – the classic Mac look |
+| Stucki | full error spread over 12 neighbors: accurate grays, smoothest gradients, slightly softer |
+| Blue Noise | even, pattern-free grain, like film grain |
+| Halftone | round dots on a 45° screen (~36 lpi), like a newspaper – retro |
 
-- [TiMini-Print](https://github.com/Dejniel/TiMini-Print) (Apache-2.0) – umfangreichste
-  Sammlung, inkl. Fun-Print-Modelle, V5G/V5X, Signatur, Flusskontrolle. Hauptquelle.
-- [rbaron/catprinter](https://github.com/rbaron/catprinter) (MIT) – Python, V5G-Befehle,
-  Rasterformat.
-- [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) – Web/Python-Variante.
-- [WerWolv: Thermal Printer BLE Protocol reverse engineering](https://werwolv.net/blog/cat_printer)
-- [joepie91/cat-printer-protocol](https://codeberg.org/joepie91/cat-printer-protocol) –
-  Protokolldoku, nennt iBleem und Fun Print als typische Apps.
-- [Elecrow AI Camera – GitHub](https://github.com/Elecrow-RD/AI_Camera_Development_Board_Vision_Sensor_Board_Powered_By_ESP32)
-  und [Wiki](https://www.elecrow.com/wiki/AI-Camera-Development-Board-Vision-Sensor-Board-Powered-By-ESP32.html)
-  – Pinbelegung, Display/Touch-Konfiguration, IO-Expander, 3D-Modell (STEP).
+Blue Noise and Halftone use threshold matrices generated by `tools/gen_dither_tables.py`.
+"Reset look" (menu or phone page, tap twice) restores the factory tone settings of the
+current look.
 
-Es wurde kein Code kopiert; die Protokolldetails sind nachimplementiert und per Test
-gegen die Referenzwerte geprüft.
+### Exposure, zoom and formats
 
-## Hardware-Details (Elecrow AI Camera)
+- **Exposure** applies to all looks and starts at 0 after power-on. It works like a longer or
+  shorter exposure ("+" lifts the midtones and lets highlights clip), unlike *Brightness* in
+  the look, which shifts everything evenly. The look is the style; exposure adapts to the
+  light of the moment.
+- **Zoom 2x** prints the center, half as wide and high, scaled up – slightly softer, hardly
+  visible after dithering. Off after every power-on.
+- **Wide** prints a strip twice as long as a full frame (about 11 cm) from a narrow part of the
+  sensor image (about 200×480 px), so it is a bit softer.
+- **Orientation:** landscape by default, portrait in Menu → Camera. Prints always run across
+  the paper width; photos on the SD card are stored upright.
 
-| Funktion | Anschluss |
+### Phone page
+
+1. **☰ → Phone** – the display shows a QR code.
+2. Scan it with the phone camera → join the `ThermoCam-xxxx` Wi-Fi.
+3. The display then shows a **second QR code** – scan that too; the page opens in the normal
+   browser (or type `http://192.168.4.1`).
+
+Four tabs: **Camera** (status, look, exposure, big shutter, print last / feed / test print),
+**Looks**, **From phone** (print a photo from the phone, optionally rotated lengthwise) and
+**Settings**. On Android the page goes full screen on first tap; on iPhone use
+Share → *Add to Home Screen*.
+
+Why two codes? A page that opens by itself (like a hotel login) runs in a mini window that
+can't pick photos, so the camera tells the phone "internet OK" and you open the page in the
+real browser. The Wi-Fi password is random per device and stays the same. Wi-Fi turns off via
+the page, the camera menu or after 10 minutes without a phone. Wi-Fi and Bluetooth share the
+antenna, so prints may take a bit longer meanwhile.
+
+### microSD card
+
+```
+ThermoCam/IMG_0001.jpg        color photo, crop of the chosen format at camera resolution
+ThermoCam/IMG_0001_druck.bmp  exactly the printed black & white image (384 dots wide, 203 dpi)
+```
+
+Menu → **SD card → Save**: *Off*, *Photo* (JPG only) or *Photo+print* (default). Numbering
+continues after the highest existing file. Photos printed from the phone aren't saved.
+
+### Shutter sounds
+
+Off, **Click** (default), **SLR** (mirror up, shutter, mirror down), **Rangefinder** (quiet
+leaf shutter), **Instant** (click, then the motor whirs the print out) and **Wind-on** (click,
+then film advance with ratchet). The sounds are synthesized on the device; the amplifier is
+only on while a sound plays.
+
+### Power
+
+Hold the button 1 s to power off ("Powering off …" appears after 0.4 s; releasing cancels).
+Display, Wi-Fi and Bluetooth go off and the ESP32 enters light sleep (~0.25 mA). A click on
+the AI button or the external button powers it on again – the camera restarts on release
+(GPIO0 is the boot pin; pressed during reset, the ESP32 would stay in flash mode).
+
+The battery charges over USB-C whether the camera is on or off (the charger chip does this on
+its own). The red power LED is wired to the always-on 3.3 V rail and draws about 0.3 mA even
+when off; desolder D6 or its resistor R43 (5.1 kΩ) to save that.
+
+## Hardware mods
+
+### External shutter button
+
+The AI button is tiny. A big push button can go on the 4-pin UART socket **J5** (HY2.0,
+2.0 mm pitch):
+
+| J5 | Signal | Button |
+|---|---|---|
+| Pin 1 | GND | contact 1 |
+| Pin 2 | 5 V input (charges the battery) | **do not connect** |
+| Pin 3 | RX → level shifter → GPIO44 | contact 2 |
+| Pin 4 | TX | **do not connect** |
+
+Pin 1 beeps against the metal of the USB-C socket with a continuity tester. Nothing to
+configure – the button works exactly like the AI button, including power on/off.
+
+- GPIO44 can't wake the ESP32 from deep sleep, which is why "off" is light sleep. If the radio
+  hangs on power-off (e.g. mid-print), the camera falls back to deep sleep; then only the AI
+  button or Reset wakes it.
+- RX is shared with the CH340 USB-serial chip. Short presses with USB plugged in are fine; just
+  don't press while flashing.
+
+### Camera battery gauge
+
+The Elecrow board can't measure its battery: the charger (TP4059) only drives the two-color
+LED, and the battery voltage isn't routed to any ESP32 pin. A **MAX17048** (or MAX17049) fuel
+gauge, e.g. Adafruit product 5580, adds a battery icon with charging indicator. The firmware
+finds it automatically (I2C 0x36).
+
+| Gauge | Camera (pads P1–P4, 1.5 mm, board edge) |
+|---|---|
+| GND | P2 (GND) |
+| VIN (I2C pull-up supply) | P1 (3.3 V) |
+| SDA | P3 (GPIO16) |
+| SCL | P4 (GPIO15) |
+| Battery + / − | in parallel with the battery |
+
+The module's I2C lines must only be pulled up to 3.3 V – remove pull-ups that go to the battery
+voltage.
+
+## How the printers work
+
+These printers don't speak ESC/POS but their own BLE protocol. **Common:** service `0xAE30`
+(sometimes `0xAF30`), write to `0xAE01`, notifications on `0xAE02`. Frame:
+`prefix(2) | cmd | 00 | length(LE, 2) | payload | CRC-8 | FF`, CRC-8 polynomial 0x07, init 0,
+over the payload only. Image rows are 384 dots = 48 bytes, **LSB first**, 1 = black.
+
+**V5G** (prefix `51 78`, classic cat printers):
+`A3` status → `A4` blackening (0x31–0x35) → `A6` lattice start → `AF` energy → `BE 00` image
+mode → `BD` motor speed → one `A2` packet per row → `BD` → `A1` → `A6` lattice end → `A3`.
+Flow control: notification `AE 10` = pause, `AE 00` = resume. Status byte: 0x01/0x09 no paper,
+0x04 overheated, 0x08 battery low.
+
+**V5X** (prefix `22 21`, newer devices like MXW01, C17):
+- Connect: `B1` (firmware info; the last digit is the head type).
+- The printer may send a **signature challenge `B3`** (10 bytes); the answer is an HMAC-SHA256
+  with a time-dependent key (implemented in `protocol.cpp`).
+- Print: `A2` density (0x58…0x62) → `A9` start (height, 0x30 = 48 bytes/row, mode; **without**
+  CRC/FF) → printer answers `A9 00` (OK) or `A9 01` (busy, retry) → **the whole raster in one
+  go over `0xAE03`** → `AD` finish. During printing the printer sends `A1` status.
+- `A3` with the `22 21` prefix feeds paper on V5X – don't use it as a status query.
+
+**Tiny** (SC03h, FC02, X2H …): same packets as V5G, but no `F2`, no `A3`/`A6` lattice at the
+start and `AF` 20000. Detected by Bluetooth name.
+
+On connect the firmware first tries the harmless V5X info query (`B1`), then the V5G status
+query (`A3`), and uses whichever answers. Menu → Printer → *Protocol* can force one.
+
+A cold print head prints the first millimeters noticeably lighter after a pause, which is why
+the test print starts with a black warm-up bar.
+
+## Hardware reference (Elecrow AI Camera)
+
+| Function | Connection |
 |---|---|
 | Display ST7789 240×284 | SPI: SCK 14, MOSI 13, DC 9, CS 10 |
 | Touch CST816S (0x15) | I2C: SDA 16, SCL 15, INT 11 |
-| IO-Expander AW9523 (0x5A) | gleicher I2C-Bus |
-| ↳ Versorgung halten | AW P1_0 (Pin 8) – **muss beim Start an**, sonst geht das Gerät im Akkubetrieb aus |
-| ↳ Zusatzlicht | AW P1_1 (Pin 9) |
-| ↳ Display-Beleuchtung | AW P1_3 (Pin 11, PWM) |
-| ↳ RGB-LED | AW P0_4/5/6 (G/R/B, PWM) |
-| ↳ Lautsprecher stumm | AW P1_4 (Pin 12) |
-| Kamera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
-| AI-Taste | GPIO0 (low-aktiv) |
-| UART-Buchse J5 (HY2.0) | 1 GND, 2 5-V-Eingang, 3 RX (GPIO44, über BSS138), 4 TX (GPIO43); RX ist der externe Auslöser |
-| I2C-Pads P1–P4 (1,5 mm) | P1 3,3 V, P2 GND, P3 SDA (GPIO16), P4 SCL (GPIO15); optional Akku-Messchip MAX17048 (0x36) |
-| Ladechip TP4059 | Status (lädt / voll) nur an der zweifarbigen LED D2, Akkuspannung nicht am ESP32 |
-| microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (mit dem Display geteilt) |
-| Mikrofon (PDM) | CLK 1, DIN 2 (ungenutzt) |
-| Lautsprecher (I2S) | BCLK 5, WS 4, DOUT 3 (Auslöseton) |
+| IO expander AW9523 (0x5A) | same I2C bus |
+| ↳ power hold | AW P1_0 (pin 8) – **must be on at start**, otherwise the device turns off on battery |
+| ↳ extra light | AW P1_1 (pin 9) |
+| ↳ display backlight | AW P1_3 (pin 11, PWM) |
+| ↳ RGB LED | AW P0_4/5/6 (G/R/B, PWM) |
+| ↳ speaker mute | AW P1_4 (pin 12) |
+| Camera GC2145 | XCLK 39, SCL 40, SDA 41, D0–D7 20/18/17/19/21/47/38/46, VSYNC 42, HREF 45, PCLK 48 |
+| AI button | GPIO0 (active low) |
+| UART socket J5 (HY2.0) | 1 GND, 2 5 V in, 3 RX (GPIO44 via BSS138), 4 TX (GPIO43) |
+| I2C pads P1–P4 | P1 3.3 V, P2 GND, P3 SDA (GPIO16), P4 SCL (GPIO15) |
+| Charger TP4059 | status only on LED D2, battery voltage not on the ESP32 |
+| microSD | SPI: SCK 7, MISO 6, MOSI 8, CS 10 (shared with the display) |
+| Microphone (PDM) | CLK 1, DIN 2 (unused) |
+| Speaker (I2S) | BCLK 5, WS 4, DOUT 3 |
 
-Alle Werte stehen in `ThermoCam/src/config.h`.
+All values live in `ThermoCam/src/config.h`. Module size: 56.05 × 44.5 × 18.6 mm; Elecrow
+provides a STEP model in their repo.
 
-## Fehlersuche
+## Troubleshooting
 
-- **Touch trifft daneben:** In `ThermoCam/src/config.h` `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` anpassen (die
-  Werte stammen aus Elecrows Firmware).
-- **Bild seitenverkehrt / kopfüber:** Menu → Image & Print → Mirror / Upside down.
-- **Drucke zu dunkel/matschig:** Gamma erhöhen (1.3–1.6) oder Druckdichte senken.
-  Zu blass: Druckdichte erhöhen.
-- **Drucker wird nicht gefunden:** Fun-Print-App beenden, Drucker aus/an, dann
-  „Find printer". Im seriellen Monitor erscheinen Verbindungsversuche.
-- **Druck bricht ab / Streifen:** Die Senderate steht in `ThermoCam/src/printer.cpp`
-  (`writeStream(..., 15000)` für V5G, `6000` für V5X, Byte/s). Etwas verringern.
-- **Papier bleibt stecken / Motor rutscht durch** (dickes oder Sticker-Papier):
-  Menu → Image & Print → **Print speed** auf *Slow*. Langsamer = mehr Zugkraft am Motor. Bei dickem
-  Papier ggf. auch die Druckdichte um eine Stufe erhöhen. Die Druckzeit steht im seriellen
-  Monitor (`Gedruckt (x s)`).
-- **Handy-Seite lädt nicht:** Den zweiten QR-Code scannen oder `http://192.168.4.1`
-  (mit `http://`) im Browser eingeben. Android fragt evtl. „WLAN ohne Internet – verbunden
-  bleiben?" → Ja. Lädt die Seite auf Android trotzdem nicht, kurz die **mobilen Daten
-  ausschalten** – manche Android-Handys schicken sonst alles übers Mobilnetz.
-- **„Choose photo" am Handy tut nichts:** Die Seite läuft in einem Anmelde-Mini-Fenster.
-  Schließen und den zweiten QR-Code mit der Kamera-App scannen.
-- **SD-Karte wird nicht erkannt:** FAT32-formatieren (Karten bis 32 GB sind am
-  unproblematischsten), dann Menu → SD card → **Check card**. Im seriellen Monitor steht
-  `[sd] Karte bereit …` oder `[sd] keine Karte gefunden`.
-- **Vorschau ruckelt / hängt kurz:** Menu → Camera → **Camera clock** (8 / 10 / 16 / 20 MHz,
-  Standard 20 MHz, auch am Handy). Höher = mehr Bilder/s (10 MHz ≈ 6, 16 MHz ≈ 9–10, 20 MHz ≈ 11), aber
-  bei schnellen Wechseln von hell nach dunkel verwirft der Kameratreiber dann viele
-  unvollständige Bilder, und die Vorschau steht, bis wieder ein gültiges kommt. Elecrow
-  selbst nutzt 10 MHz. Der Takt bestimmt auch den Start: Gemessen kam das erste Sucherbild
-  mit 20 MHz nach 0,7 s, mit 10 MHz erst nach 1,15 s. Bei wenig Licht wird jede Kamera
-  langsamer (längere Belichtung).
-  Im seriellen Monitor steht alle 5 s, wo die Zeit pro Bild bleibt, jeder Ruckler
-  (`[ui] Ruckler bei … s`) und die Zahl verworfener Bilder
-  (`[ui] Kamera: N unvollständige Bilder verworfen`). Die Einzelmeldungen `cam_hal: FB-SIZE`
-  des Treibers werden unterdrückt: Ihre Ausgabe über den seriellen Port blockierte den
-  Kamera-Task zusätzlich.
-- **Kamera geht nach dem Ausschalten sofort wieder an:** Geweckt wird, wenn GPIO0 oder
-  GPIO44 (externer Auslöser) mindestens 30 ms lang LOW war (`POWER_ON_HOLD_MS`, ein Klick) und dann wieder
-  HIGH ist. Ein externer Taster muss gegen GND schalten und darf in Ruhe nicht nach GND ziehen.
-- **Taste schaltet nicht wieder ein:** Im seriellen Monitor steht beim Ausschalten
-  `[printer] Bluetooth aus (… ms)`, `[board] aus (leichter Schlaf, …)` und nach dem
-  Einschalten `[board] mit dem Auslöser eingeschaltet`. Steht stattdessen
-  `[printer] Bluetooth lässt sich nicht abschalten` und `[board] aus (Tiefschlaf, …)`, weckt
-  nur die AI-Taste (Meldung `[board] mit der AI-Taste eingeschaltet`). Ein laufender
-  Verbindungsversuch und die Druckersuche werden beim Ausschalten abgebrochen, nur ein
-  laufender Druck kann das Abschalten aufhalten. Zeigt das ROM stattdessen `boot:0x… (DOWNLOAD…)`, wurde mit gedrückter
-  Taste neu gestartet. Dann Reset drücken. Ein zweiter Start direkt nach dem Aufwachen
-  (`rst:0x5 (DSLEEP)`, dann `rst:0x1 (POWERON)`) ist normal: Beim Einschalten der
-  Versorgung für Display, Kamera und SD bricht die Spannung kurz ein. Aus dem leichten
-  Schlaf wird die Versorgung deshalb schon vor dem Neustart eingeschaltet, damit es bei
-  einem Start bleibt.
-- **Startzeit messen:** Der serielle Monitor zeigt `[ThermoCam] Start (Grund) nach … ms`,
-  dann `[boot] Versorgung an`, `[boot] Display an`, `[boot] Kamera bereit`, `[boot] Start
-  fertig`, `[boot] erstes Sucherbild`, `[boot] Bluetooth bereit` und beim ersten Auslösen
-  `[boot] erstes Foto`, jeweils mit Millisekunden ab Programmstart. Display und Kamera
-  starten gleichzeitig (Display auf Core 0), Bluetooth im Hintergrund. Die Zeit davor (ROM
-  und Bootloader) steht nicht im Log; mit Zeitstempeln im seriellen Monitor sieht man sie
-  als Abstand zwischen `[board] mit dem Auslöser eingeschaltet` und `[ThermoCam] Start`.
-- **Display bleibt nach dem Einschalten dunkel / Kamera startet nicht:** Hält man die
-  AI-Taste (= BOOT) beim *Einstecken* von USB oder Akku gedrückt, startet der ESP32 im
-  Flash-Modus. Kurz Reset drücken.
-- **Kein Auslöseton:** Menu → Camera → **Shutter sound** nicht auf Off? Im seriellen Monitor darf kein
-  `[sound] I2S-Start fehlgeschlagen` stehen.
+- **Touch is off:** adjust `TOUCH_FLIP_X` / `TOUCH_OFFSET_Y` in `ThermoCam/src/config.h`.
+- **Image mirrored / upside down:** Menu → Image & Print → Mirror / Upside down.
+- **Prints too dark or muddy:** raise gamma (1.3–1.6) or lower the density. Too light: raise
+  the density (V5X only).
+- **Printer not found:** close the phone app, switch the printer off and on, then
+  *Find printer*. Connection attempts appear in the serial monitor.
+- **Print stops / streaks:** lower the send rate in `ThermoCam/src/printer.cpp`
+  (`writeStream(..., 15000)` for V5G, `6000` for V5X, bytes/s).
+- **Paper slips (thick or sticker paper):** Print speed → *Slow* (more pulling force).
+- **Phone page doesn't load:** scan the second QR code or type `http://192.168.4.1`. Android
+  may ask "Wi-Fi has no internet – stay connected?" → yes. Still nothing: turn off mobile data
+  briefly.
+- **"Choose photo" does nothing:** the page is in the login mini window – close it and scan the
+  second QR code.
+- **SD card not detected:** format as FAT32 (cards up to 32 GB are safest), then Menu → SD card
+  → *Check card*.
+- **Viewfinder stutters:** Menu → Camera → **Camera clock** (8 / 10 / 16 / 20 MHz, default
+  20). Higher = more frames per second (10 MHz ≈ 6 fps, 20 MHz ≈ 11 fps) and a faster start
+  (first frame after 0.7 s at 20 MHz vs. 1.15 s at 10 MHz), but with fast bright-to-dark changes
+  the camera driver may drop incomplete frames. Elecrow uses 10 MHz. The serial monitor logs
+  where the time per frame goes every 5 s.
+- **Camera turns on right after power-off:** it wakes when GPIO0 or GPIO44 was LOW for at least
+  30 ms. An external button must switch to GND and must not pull to GND at rest.
+- **Display stays dark after power-on:** holding the AI button (= BOOT) while plugging in USB
+  or the battery starts the flash mode. Tap Reset.
+- **Boot time:** the serial monitor prints `[boot] …` lines with milliseconds since start
+  (display, camera, first viewfinder frame, Bluetooth, first photo).
 
-## Projektstruktur
+## Project structure
 
 ```
 ThermoCam/
-  ThermoCam.ino   Start, Aufgabenverteilung (setup/loop)
+  ThermoCam.ino   startup, task layout (setup/loop)
+  partitions.csv  flash layout (6.25 MB app slots)
   src/
-    config.h        Pins und Konstanten
-    board.*         Display (LovyanGFX), Touch, IO-Expander AW9523
-    camera.*        GC2145, Ausschnitt/Format, Aufnahme in Druckauflösung
-    imaging.*       Tonwert, Schärfen, Rastern (plattformunabhängig)
-    protocol.*      V5G/V5X-Pakete, CRC-8, Signatur (plattformunabhängig)
-    printer.*       BLE-Verbindung, Erkennung, Warteschlange, Senden (Core 0)
-    settings.*      Einstellungen im Flash (NVS)
-    sound.*         Auslöseton über I2S-Lautsprecher (Core 0)
-    storage.*       Fotos auf die microSD-Karte schreiben (Core 0, im Hintergrund)
-    ui.*            Vorschau, Menü, Druckerwahl, QR-Code-Bildschirm
-    web.*           WLAN-Access-Point, Web-API (Core 0, nur bei Bedarf)
-    web_page.h      Einstellungsseite fürs Handy (HTML/JS)
-    dither_tables.h Schwellenmatrizen für Blue Noise und Halbton (erzeugt)
-test/host/        PC-Tests und Raster-Demo
-tools/            gen_dither_tables.py (Blue-Noise- und Halbton-Tabellen)
-update.sh         git pull + bauen + hochladen + Monitor
-platformio_local.example.ini   Vorlage für den eigenen USB-Port
+    config.h        pins and constants
+    board.*         display (LovyanGFX), touch, IO expander, power
+    camera.*        GC2145, crop/format, capture at print resolution
+    imaging.*       tone curve, sharpening, dithering (platform-independent)
+    protocol.*      V5G/V5X packets, CRC-8, signature (platform-independent)
+    printer.*       BLE connection, detection, queue, sending (core 0)
+    settings.*      settings in flash (NVS), migration of old versions
+    sound.*         synthesized shutter sounds over I2S (core 0)
+    storage.*       photos to microSD (core 0, background)
+    ui.*            viewfinder, menus, printer list, QR screens
+    web.*           Wi-Fi access point and web API (core 0, on demand)
+    web_page.h      phone page (HTML/JS)
+    dither_tables.h threshold matrices for Blue Noise and Halftone (generated)
+test/host/        PC tests and dithering demo
+tools/            gen_dither_tables.py
+update.sh         git pull + build + flash + monitor
 ```
 
-## Phase 2: eigenes Gehäuse – Notizen
+Code comments and serial log messages are still in German; translations are welcome.
 
-- **Empfehlung:** Die Drucker-Platine (Akku-Laden, BLE, Motortreiber, Kopfansteuerung)
-  komplett übernehmen und nur Mechanik (Druckkopf, Walze, Motor, Papierfach) neu anordnen.
-  Die Firmware hier funktioniert dann unverändert, ESP32 und Drucker sprechen weiter BLE.
-- Den Druckkopf direkt vom ESP32 anzusteuern ist möglich (Kopf meist 384 Punkte, SPI-artige
-  Daten + Latch + Strobe-Gruppen, dazu Schrittmotortreiber), braucht aber eigene
-  Leistungselektronik (7,4–8,4 V Kopfspannung, Strobe-Timing nach Temperatur) und ist
-  deutlich aufwendiger.
-- Elecrow stellt ein **STEP-Modell** des Kameramoduls bereit
-  (`3D file/000_ai_camera_module_esp32-all_asm-20260116.stp` im Elecrow-Repo) – praktisch
-  für die Gehäusekonstruktion.
-- Abmessungen Kameramodul: 56,05 × 44,5 × 18,6 mm.
+## Ideas
+
+- A 3D-printed case. Easiest path: keep the printer's own board (charging, BLE, motor and head
+  driver) and only rearrange the mechanics – the firmware keeps working unchanged. Driving the
+  print head directly from the ESP32 is possible but needs its own power electronics
+  (7.4–8.4 V head supply, strobe timing by temperature).
+- More printers – reports welcome.
+
+## Credits
+
+The printer protocol was reimplemented (no code copied) from the documentation and code of
+these reverse-engineering projects and checked against their reference values in tests:
+
+- [TiMini-Print](https://github.com/Dejniel/TiMini-Print) (Apache-2.0) – the most complete
+  collection: Fun Print models, V5G/V5X, signature, flow control. Main source.
+- [rbaron/catprinter](https://github.com/rbaron/catprinter) (MIT) – V5G commands, raster format.
+- [NaitLee/Cat-Printer](https://github.com/NaitLee/Cat-Printer) – web/Python variant.
+- [WerWolv: Thermal Printer BLE Protocol reverse engineering](https://werwolv.net/blog/cat_printer)
+- [joepie91/cat-printer-protocol](https://codeberg.org/joepie91/cat-printer-protocol)
+- [Elecrow AI Camera – GitHub](https://github.com/Elecrow-RD/AI_Camera_Development_Board_Vision_Sensor_Board_Powered_By_ESP32)
+  and [wiki](https://www.elecrow.com/wiki/AI-Camera-Development-Board-Vision-Sensor-Board-Powered-By-ESP32.html)
+  – pinout, display/touch setup, IO expander, STEP model.
+
+Built with [LovyanGFX](https://github.com/lovyan03/LovyanGFX),
+[NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) and
+[Arduino-ESP32](https://github.com/espressif/arduino-esp32).
+
+## License
+
+[MIT](LICENSE)
